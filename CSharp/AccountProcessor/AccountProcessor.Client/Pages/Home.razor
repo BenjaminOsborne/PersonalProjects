@@ -23,6 +23,9 @@
     <MudTabPanel Text="Categorise" Disabled=@(!TransactionsAreFullyLoaded()) @ref=@CategoriseTab>
         <TransactionMonthSelector Model=@Model PostActionRefresh=@OnMonthAction />
 
+        @* Picks made in Slack, applied at month end *@
+        <WalletPicksSummary Model=@Model PostActionRefresh=@OnMonthAction />
+
         @* UnMatched Rows *@
         @if (Model.UnMatchedModel != null)
         {

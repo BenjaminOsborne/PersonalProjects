@@ -16,6 +16,21 @@ A background service that watches the Google Wallet feed in Slack and lets you c
    - **Once only unticked** → a permanent match rule is added to the model straight away (validated against the Wallet title).
    - **Once only ticked** → recorded in Slack only, to be applied at month end against the bank transaction (the bank date can differ from the payment date).
 
+## Month end
+
+When transactions are loaded (or the month changes) in the app, once-only picks from `#wallet-match` are applied to the bank transactions:
+
+- A pick pairs with a bank transaction of the **same amount**, dated from the **payment day to 3 days after**.
+- It's applied only if **unambiguous**: the pick has exactly one candidate transaction, and that transaction has exactly one candidate pick.
+  Ambiguity is judged against all loaded transactions (matched or not), so a pick already applied can't later pair with another payment of the same amount.
+- Applying adds a "match once" rule on the bank's exact description (the Slack *Match on* pattern was for the Wallet title, which may differ),
+  with the pick's *Description* as the override description.
+- Picks that added a permanent rule, or were auto-matched by one, are skipped: the rule matches the bank transaction anyway.
+
+The Categorise tab shows what was applied and what needs attention (ambiguous, not found on the statement, or the section no longer exists),
+with a button to re-apply (e.g. after categorising more in Slack). Re-applying is safe: already-categorised transactions are left alone.
+Nothing is written back to Slack. If Slack isn't configured, none of this appears.
+
 ## State and recovery
 
 All state lives in Slack, so there's no local database:
@@ -81,5 +96,7 @@ User-secrets are only loaded in the Development environment, which is what `dotn
 
 ## Code
 
-- `AccountProcessor.Core/Wallet` – Slack-independent logic: message parsing, categorisation / pick validation, metadata record, processing plan. Unit tested in `AccountProcessor.Tests/WalletTests.cs`.
+- `AccountProcessor.Core/Wallet` – Slack-independent logic: message parsing, categorisation / pick validation, metadata record, processing plan,
+  month-end reconciliation (`WalletReconciler`, `WalletMonthEndService`). Unit tested in `AccountProcessor.Tests/WalletTests.cs` and `WalletMonthEndTests.cs`.
+- `AccountProcessor/Controllers/WalletController.cs` – month-end endpoint used by the Categorise tab (`WalletPicksSummary.razor`).
 - `AccountProcessor/Slack` – SlackNet integration: background service, Block Kit layouts, event / button / form handlers.

@@ -2,6 +2,7 @@
 using AccountProcessor.Client.ClientServices;
 using AccountProcessor.Core;
 using AccountProcessor.Core.Services;
+using AccountProcessor.Core.Wallet;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using MudBlazor;
@@ -68,10 +69,12 @@ public class HomeViewModel
     private static readonly (string? CategoryName, string? Name, bool IsMonthSpecific) _newSectionDefault = (null, null, true);
 
     private readonly TransactionsModel _transactionsModel;
+    private readonly IClientTransactionCategoriser _categoriser;
 
     public HomeViewModel(IClientTransactionCategoriser categoriser, Action onStateChanged)
     {
         _onStateChanged = onStateChanged;
+        _categoriser = categoriser;
         _transactionsModel = new(
             categoriser,
             onActionHandleResult: _UpdateLastActionResult,
@@ -130,15 +133,61 @@ public class HomeViewModel
     public Task RefreshTransactionsAsync() =>
         _transactionsModel.RefreshTransactionsAsync();
 
-    public Task SetMonthAsync(DateTime? yearAndMonth) =>
-        _transactionsModel.UpdateMonthAsync(yearAndMonth.HasValue
+    public async Task SetMonthAsync(DateTime? yearAndMonth)
+    {
+        await _transactionsModel.UpdateMonthAsync(yearAndMonth.HasValue
             ? WrappedResult.Create(DateOnly.FromDateTime(yearAndMonth.Value))
             : WrappedResult.Fail<DateOnly>($"Invalid date format: {yearAndMonth}"));
+        await ApplyWalletPicksAsync();
+    }
 
-    public Task SkipMonthAsync(int months)
+    public async Task SkipMonthAsync(int months)
     {
         var update = _transactionsModel.Month!.Value.AddMonths(months); //UI only shows "skip" if Month already loaded!
-        return _transactionsModel.UpdateMonthAsync(WrappedResult.Create(update));
+        await _transactionsModel.UpdateMonthAsync(WrappedResult.Create(update));
+        await ApplyWalletPicksAsync();
+    }
+
+    /// <summary> Result of the last attempt to apply Slack picks for the current month. Null until run (or if Slack isn't configured). </summary>
+    public WalletMonthEndResult? WalletMonthEnd { get; private set; }
+
+    public bool IsApplyingWalletPicks { get; private set; }
+
+    /// <summary>
+    /// Applies unambiguous once-only picks made in Slack to this month's bank transactions, then re-categorises.
+    /// Runs automatically after loading transactions / changing month; can be re-run (e.g. after categorising more in Slack).
+    /// </summary>
+    public async Task ApplyWalletPicksAsync()
+    {
+        var transactions = _transactionsModel.LoadedTransactions;
+        var month = _transactionsModel.Month;
+        if (!transactions.HasValue || !month.HasValue)
+        {
+            return;
+        }
+
+        IsApplyingWalletPicks = true;
+        _onStateChanged();
+        try
+        {
+            var result = await _categoriser.ApplyWalletPicksAsync(new CategoriseRequest(transactions.Value, month.Value));
+            if (!result.IsSuccess)
+            {
+                WalletMonthEnd = null;
+                _UpdateLastActionResult(Result.Fail($"Slack picks: {result.Error}"));
+                return;
+            }
+            WalletMonthEnd = result.Result!.SlackAvailable ? result.Result : null;
+            if (WalletMonthEnd?.Applied.Any() == true)
+            {
+                await _transactionsModel.RefreshTransactionsAsync(); //Picks applied: re-categorise
+            }
+        }
+        finally
+        {
+            IsApplyingWalletPicks = false;
+            _onStateChanged();
+        }
     }
 
     public Task CreateNewSectionAsync() =>
@@ -220,8 +269,14 @@ public class HomeViewModel
             fnPerformAsync: cat => cat.DeleteMatchAsync(new(row.Section, row.LatestMatch)),
             refreshCategories: false); //Clearing a match does not change categories (or "suggestions" in the picker)
 
-    public Task LoadTransactionsAndCategoriseAsync(WrappedResult<ImmutableArray<Transaction>> result) =>
-        _transactionsModel.UpdateLoadedTransactionsAsync(result);
+    public async Task LoadTransactionsAndCategoriseAsync(WrappedResult<ImmutableArray<Transaction>> result)
+    {
+        await _transactionsModel.UpdateLoadedTransactionsAsync(result);
+        if (result.IsSuccess)
+        {
+            await ApplyWalletPicksAsync();
+        }
+    }
 
     public Task DragDropDeleteMatchAsync(ExistingMatch existing) =>
         _transactionsModel.ChangeMatchModelAsync(

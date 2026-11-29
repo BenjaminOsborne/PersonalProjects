@@ -1,0 +1,69 @@
+@using AccountProcessor.Core.Wallet
+
+@* Summary of once-only picks made in Slack #wallet-match, applied to this month's bank transactions. Hidden if Slack isn't configured. *@
+@if (Model.WalletMonthEnd is { } result)
+{
+    <MudPaper Class="pa-2 my-2" Outlined="true" data-testid="wallet-picks">
+        <MudStack Row="true" Class="align-center">
+            <MudText Typo="Typo.subtitle1">
+                <strong>Slack picks:</strong>
+                @result.Applied.Length applied@(result.NeedAttention.Any() ? $", {result.NeedAttention.Length} need attention" : "")
+            </MudText>
+            <MudTooltip Text="Re-apply picks made in Slack #wallet-match">
+                <MudIconButton Icon="@Icons.Material.Filled.Sync" Size="Size.Small" Disabled=@Model.IsApplyingWalletPicks OnClick="_ApplyAsync" />
+            </MudTooltip>
+        </MudStack>
+
+        @if (result.Applied.Any())
+        {
+            <MudText Typo="Typo.caption">Applied (as one-off matches):</MudText>
+            <MudSimpleTable Dense="true" Hover="true" Style="overflow-x: auto;">
+                <tbody>
+                @foreach (var row in result.Applied)
+                {
+                    <tr>
+                        <td>@row.BankDate?.ToString("ddd dd/MM")</td>
+                        <td>@row.BankDescription</td>
+                        <td>£@row.Amount.ToString("0.00")</td>
+                        <td>@row.Section</td>
+                        <td><MudText Typo="Typo.caption">Wallet: @row.Merchant @row.PaidOn.ToString("dd/MM")</MudText></td>
+                    </tr>
+                }
+                </tbody>
+            </MudSimpleTable>
+        }
+
+        @if (result.NeedAttention.Any())
+        {
+            <MudText Typo="Typo.caption" Color="Color.Warning">Not applied - categorise these manually:</MudText>
+            <MudSimpleTable Dense="true" Hover="true" Style="overflow-x: auto;">
+                <tbody>
+                @foreach (var row in result.NeedAttention)
+                {
+                    <tr>
+                        <td>@row.PaidOn.ToString("ddd dd/MM")</td>
+                        <td>@row.Merchant</td>
+                        <td>£@row.Amount.ToString("0.00")</td>
+                        <td>@row.Section</td>
+                        <td><MudText Typo="Typo.caption" Color="Color.Warning">@row.Detail</MudText></td>
+                    </tr>
+                }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudPaper>
+}
+
+@code {
+    [Parameter, EditorRequired] public HomeViewModel Model { get; set; } = null!;
+    [Parameter] public Func<Task>? PostActionRefresh { get; set; }
+
+    private async Task _ApplyAsync()
+    {
+        await Model.ApplyWalletPicksAsync();
+        if (PostActionRefresh != null)
+        {
+            await PostActionRefresh();
+        }
+    }
+}

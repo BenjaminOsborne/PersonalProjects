@@ -38,6 +38,7 @@ public sealed class AppHost : IAsyncDisposable
                 builder.UseSetting("UseServerMode", "false"); //The "true" test: run the UI through WebAssembly
                 builder.UseSetting("BackendUrl", baseUrl); //Server-side (pre-render) HttpClient calls back to this host
                 builder.UseSetting("FrontendUrl", baseUrl);
+                builder.UseSetting("Slack:Enabled", "false"); //Never touch real Slack (Development loads user-secrets, which may hold tokens)
             });
         factory.UseKestrel();
         factory.StartServer();

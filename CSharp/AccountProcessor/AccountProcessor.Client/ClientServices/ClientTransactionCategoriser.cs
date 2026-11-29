@@ -1,6 +1,7 @@
 ﻿using System.Net.Http.Json;
 using AccountProcessor.Core;
 using AccountProcessor.Core.Services;
+using AccountProcessor.Core.Wallet;
 
 namespace AccountProcessor.Client.ClientServices;
 
@@ -16,6 +17,9 @@ public interface IClientTransactionCategoriser
     Task<Result> MatchOnceAsync(MatchRequest request);
     
     Task<Result> DeleteMatchAsync(DeleteMatchRequest request);
+
+    /// <summary> Applies unambiguous once-only picks made in Slack (see <see cref="WalletMonthEndService"/>) </summary>
+    Task<WrappedResult<WalletMonthEndResult>> ApplyWalletPicksAsync(CategoriseRequest request);
 }
 
 public class ClientTransactionCategoriser(HttpClient httpClient) : IClientTransactionCategoriser
@@ -47,4 +51,8 @@ public class ClientTransactionCategoriser(HttpClient httpClient) : IClientTransa
     public Task<Result> DeleteMatchAsync(DeleteMatchRequest request) =>
         httpClient.PostAsJsonAsync("categoriser/deletematch", request)
             .MapBasicResultAsync();
+
+    public Task<WrappedResult<WalletMonthEndResult>> ApplyWalletPicksAsync(CategoriseRequest request) =>
+        httpClient.PostAsJsonAsync("wallet/applypicks", request)
+            .MapJsonAsync<WalletMonthEndResult>();
 }

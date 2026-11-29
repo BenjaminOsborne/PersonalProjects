@@ -281,12 +281,27 @@ public class WalletSlackProcessor(
             ? message.Text
             : message.Attachments?.Select(a => a.Text ?? a.Fallback).FirstOrDefault(t => !t.IsNullOrWhiteSpace());
 
-    private async IAsyncEnumerable<MessageEvent> _ReadHistory(string channelId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    /// <summary> All match records in the match channel posted on or after <paramref name="postedFrom"/> (used at month end) </summary>
+    public async Task<ImmutableArray<WalletMatchRecord>> ReadMatchRecordsAsync(DateTimeOffset postedFrom, CancellationToken ct)
+    {
+        var records = ImmutableArray.CreateBuilder<WalletMatchRecord>();
+        var oldestTs = postedFrom.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await foreach (var message in _ReadHistory(state.MatchChannelId, ct, oldestTs))
+        {
+            if (_ReadRecord(message) is { } record)
+            {
+                records.Add(record);
+            }
+        }
+        return records.ToImmutable();
+    }
+
+    private async IAsyncEnumerable<MessageEvent> _ReadHistory(string channelId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct, string? oldestTs = null)
     {
         string? cursor = null;
         do
         {
-            var page = await slack.Conversations.History(channelId, limit: 200, includeAllMetadata: true, cursor: cursor, cancellationToken: ct);
+            var page = await slack.Conversations.History(channelId, oldestTs: oldestTs, limit: 200, includeAllMetadata: true, cursor: cursor, cancellationToken: ct);
             foreach (var message in page.Messages)
             {
                 yield return message;
