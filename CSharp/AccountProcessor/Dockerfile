@@ -3,7 +3,9 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
-# Pre-restore NuGet packages (layer cached unless a project file changes)
+# Pre-restore NuGet packages (layer cached unless a project file changes).
+# Directory.Build.props holds TargetFramework etc, so it must be present for restore.
+COPY Directory.Build.props ./
 COPY AccountProcessor/AccountProcessor.csproj AccountProcessor/
 COPY AccountProcessor.Client/AccountProcessor.Client.csproj AccountProcessor.Client/
 COPY AccountProcessor.Core/AccountProcessor.Core.csproj AccountProcessor.Core/
