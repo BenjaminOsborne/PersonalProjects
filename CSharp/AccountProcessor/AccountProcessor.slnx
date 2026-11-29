@@ -1,4 +1,16 @@
-﻿<Solution>
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".dockerignore" />
+    <File Path=".env.example" />
+    <File Path=".gitignore" />
+    <File Path="AGENTS.md" />
+    <File Path="CLAUDE.md" />
+    <File Path="docker-compose.yml" />
+    <File Path="Dockerfile" />
+    <File Path="DotNetRunScript.ps1" />
+    <File Path="LaunchDotNetRun.bat" />
+    <File Path="README.md" />
+  </Folder>
   <Project Path="AccountProcessor.Client/AccountProcessor.Client.csproj" />
   <Project Path="AccountProcessor.Core/AccountProcessor.Core.csproj" />
   <Project Path="AccountProcessor.E2ETests/AccountProcessor.E2ETests.csproj" />
