@@ -1,0 +1,83 @@
+{
+  "Categories": [
+    {
+      "CategoryName": "Income",
+      "Sections": [
+        {
+          "SectionName": "Salary",
+          "Month": null,
+          "Matches": [
+            { "CreatedAt": "2026-01-01T00:00:00Z", "Pattern": "ACME LTD*", "OverrideDescription": "Acme Salary", "ExactDate": null }
+          ]
+        }
+      ]
+    },
+    {
+      "CategoryName": "Bills",
+      "Sections": [
+        {
+          "SectionName": "House",
+          "Month": null,
+          "Matches": [
+            { "CreatedAt": "2026-01-01T00:00:00Z", "Pattern": "THAMES WATER", "OverrideDescription": "Water", "ExactDate": null }
+          ]
+        },
+        { "SectionName": "Standing Order", "Month": null, "Matches": [] }
+      ]
+    },
+    {
+      "CategoryName": "Giving",
+      "Sections": [
+        { "SectionName": "Charity", "Month": null, "Matches": [] },
+        { "SectionName": "Tithe", "Month": null, "Matches": [] }
+      ]
+    },
+    {
+      "CategoryName": "House",
+      "Sections": [
+        { "SectionName": "House & Garage", "Month": null, "Matches": [] },
+        { "SectionName": "Childcare", "Month": null, "Matches": [] }
+      ]
+    },
+    {
+      "CategoryName": "Supermarkets",
+      "Sections": [
+        {
+          "SectionName": "Supermarket",
+          "Month": null,
+          "Matches": [
+            { "CreatedAt": "2026-01-01T00:00:00Z", "Pattern": "TESCO STORES*", "OverrideDescription": "Tesco", "ExactDate": null }
+          ]
+        }
+      ]
+    },
+    {
+      "CategoryName": "Restaurants",
+      "Sections": [
+        { "SectionName": "Restaurant", "Month": null, "Matches": [] },
+        { "SectionName": "Drink", "Month": null, "Matches": [] }
+      ]
+    },
+    {
+      "CategoryName": "Travel & Trips",
+      "Sections": [
+        { "SectionName": "Transport", "Month": null, "Matches": [] },
+        { "SectionName": "Petrol", "Month": null, "Matches": [] }
+      ]
+    },
+    {
+      "CategoryName": "Internet & Shops",
+      "Sections": [
+        { "SectionName": "Online", "Month": null, "Matches": [] },
+        { "SectionName": "Shops", "Month": null, "Matches": [] }
+      ]
+    },
+    {
+      "CategoryName": "Manual",
+      "Sections": [
+        { "SectionName": "Manual", "Month": null, "Matches": [] },
+        { "SectionName": "Internal Transactions", "Month": null, "Matches": [] }
+      ]
+    }
+  ]
+}
