@@ -1,0 +1,1 @@
+See: `{GoogleDrive}\Finances\Accounting\AccountProcessor` for the README.md on adding user-secrets tokens for connecting to slack
