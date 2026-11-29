@@ -8,7 +8,7 @@
     <MudPaper Width="50px" Elevation="0" />
     
     <MudText Color=Color.Primary><strong>Last Action Result: </strong></MudText>
-    <MudText Color=@(Model.LastActionResult?.IsSuccess == true ? Color.Success : Color.Error)>
+    <MudText data-testid="last-action-result" Color=@(Model.LastActionResult?.IsSuccess == true ? Color.Success : Color.Error)>
         @(Model.LastActionResult?.IsSuccess == true ? "Success!" : Model.LastActionResult?.Error)
     </MudText>
 </MudStack>
@@ -26,13 +26,17 @@
         @* UnMatched Rows *@
         @if (Model.UnMatchedModel != null)
         {
-            <UnMatchedRowsTable Model=@Model.UnMatchedModel AddNewMatchForRowAsync=@AddNewMatchForRowAsync />
+            <div data-testid="unmatched-table">
+                <UnMatchedRowsTable Model=@Model.UnMatchedModel AddNewMatchForRowAsync=@AddNewMatchForRowAsync />
+            </div>
         }
 
         @* Matched Rows *@
         @if (Model.MatchedModel != null)
         {
-            <MatchedRowsTable Model=@Model.MatchedModel ClearMatchAsync=@ClearMatchAsync />
+            <div data-testid="matched-table">
+                <MatchedRowsTable Model=@Model.MatchedModel ClearMatchAsync=@ClearMatchAsync />
+            </div>
         }
     </MudTabPanel>
     

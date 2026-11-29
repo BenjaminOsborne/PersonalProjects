@@ -68,7 +68,8 @@
                     </MudItem>
                     <MudItem>
                         <MudContainer>
-                            <MudButton StartIcon=@Icons.Material.Filled.Download
+                            <MudButton data-testid="export-categorised"
+                                       StartIcon=@Icons.Material.Filled.Download
                                        OnClick=@(() => ExportCategorisedTransactions())
                                        Color=Color.Primary>
                                 Export

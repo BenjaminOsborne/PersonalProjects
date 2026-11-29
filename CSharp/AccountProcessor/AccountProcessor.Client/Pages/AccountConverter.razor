@@ -2,6 +2,7 @@
     <MudGrid Class="align-center">
         <MudItem>
             <MudSelect T=AccountTypeData
+                       data-testid="account-type-select"
                        @bind-Value=@SelectedAccountType
                        Variant=Variant.Outlined
                        Margin=Margin.Normal
@@ -15,20 +16,22 @@
 
         </MudItem>
         <MudItem>
-            <MudFileUpload T="IBrowserFile"
-                           FilesChanged=@ProcessAccountFile
-                           Accept=@SelectedAccountType.FileAccept
-                           MaximumFileCount="1"
-                           Disabled=@(!IsAccountTypeSelected)>
-                <CustomContent Context="fileUpload">
-                    <MudButton OnClick=@fileUpload.OpenFilePickerAsync
-                               Variant="Variant.Filled"
-                               Color=Color.Primary
-                               StartIcon=@Icons.Material.Filled.FileOpen
-                               Size=@Size.Medium>
-                    </MudButton>
-                </CustomContent>
-            </MudFileUpload>
+            <div data-testid="account-file-upload">
+                <MudFileUpload T="IBrowserFile"
+                               FilesChanged=@ProcessAccountFile
+                               Accept=@SelectedAccountType.FileAccept
+                               MaximumFileCount="1"
+                               Disabled=@(!IsAccountTypeSelected)>
+                    <CustomContent Context="fileUpload">
+                        <MudButton OnClick=@fileUpload.OpenFilePickerAsync
+                                   Variant="Variant.Filled"
+                                   Color=Color.Primary
+                                   StartIcon=@Icons.Material.Filled.FileOpen
+                                   Size=@Size.Medium>
+                        </MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+            </div>
         </MudItem>
     </MudGrid>
     <MudText Typo="Typo.body2">
