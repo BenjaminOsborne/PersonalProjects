@@ -16,6 +16,14 @@ public class PlaywrightFixture
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
     {
+        //Ensure the browser matching this Playwright version is installed (no-op if already present).
+        //Saves a manual "playwright.ps1 install" step, e.g. when running from ReSharper / Test Explorer.
+        var exitCode = Microsoft.Playwright.Program.Main(["install", "chromium"]);
+        if (exitCode != 0)
+        {
+            throw new InvalidOperationException($"Playwright browser install failed with exit code {exitCode}");
+        }
+
         _playwright = await Playwright.CreateAsync();
         Browser = await _playwright.Chromium.LaunchAsync(new()
         {
