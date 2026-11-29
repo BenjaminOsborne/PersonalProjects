@@ -1,4 +1,4 @@
-using AccountProcessor.Client.ClientServices;
+﻿using AccountProcessor.Client.ClientServices;
 using AccountProcessor.Components;
 using AccountProcessor.Core.Services;
 using MudBlazor.Services;
@@ -16,6 +16,13 @@ builder.Services.AddRazorComponents()
 builder.Services.AddScoped<IMatchModelService, MatchModelService>();
 builder.Services.AddScoped<IExcelFileHandler, ExcelFileHandler>();
 builder.Services.AddScoped<ITransactionCategoriser, TransactionCategoriser>();
+builder.Services.AddSingleton<IModelStore>(_ => new FileModelStore());
+
+// Optional config to set initial render mode (e.g. tests force "false" to run through WASM)
+if (builder.Configuration.GetValue<bool?>("UseServerMode") is { } useServerMode)
+{
+    AccountProcessor.Client.RenderModeUtility.SetUseServerMode(useServerMode);
+}
 
 builder.Services.ConfigureClientServices(builder.Configuration);
 
@@ -65,3 +72,6 @@ app.MapRazorComponents<App>()
     .AddAdditionalAssemblies(typeof(AccountProcessor.Client._Imports).Assembly);
 
 app.Run();
+
+/// <summary> Exposed so tests can host the app via WebApplicationFactory </summary>
+public partial class Program;

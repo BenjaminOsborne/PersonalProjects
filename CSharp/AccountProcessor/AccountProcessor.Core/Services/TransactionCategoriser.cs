@@ -31,13 +31,13 @@ public interface ITransactionCategoriser
 /// a sequence of method calls can perform mutations.
 /// Note; service is Scoped so fresh instance for each request
 /// </summary>
-public class TransactionCategoriser : ITransactionCategoriser
+public class TransactionCategoriser(IModelStore modelStore) : ITransactionCategoriser
 {
-    public bool CanCategoriseTransactions() => ModelPersistence.CanLoadModel();
+    public bool CanCategoriseTransactions() => modelStore.CanLoadModel();
 
     public SelectorData GetSelectorData(DateOnly month)
     {
-        if (!ModelPersistence.CanLoadModel())
+        if (!modelStore.CanLoadModel())
         {
             return new SelectorData(false, null, null);
         }
@@ -205,7 +205,7 @@ public class TransactionCategoriser : ITransactionCategoriser
 
     /// <summary> Assumes stable model instance for lifetime of calling scope. If this changes, would need to pass a model instance around. </summary>
     private void _WriteModel() =>
-        ModelPersistence.WriteModel(_GetModel());
+        modelStore.WriteModel(_GetModel());
 
     /// <summary>
     /// Current use case; only 1 instance linked to 1 file.
@@ -213,7 +213,7 @@ public class TransactionCategoriser : ITransactionCategoriser
     /// This would require persistence, client sessions etc.
     /// This instance is kept for lifetime of scope, which is created fresh for each action - so file implicitly re-loads for each UI action.
     /// </summary>
-    private readonly Lazy<MatchModel> _singleModel = LazyHelper.Create(ModelPersistence.LoadModel);
+    private readonly Lazy<MatchModel> _singleModel = LazyHelper.Create(modelStore.LoadModel);
 }
 
 public record CategoriseRequest(ImmutableArray<Transaction> Transactions, DateOnly Month);

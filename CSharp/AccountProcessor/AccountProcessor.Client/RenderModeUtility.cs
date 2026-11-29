@@ -11,4 +11,6 @@ public static class RenderModeUtility
     public static bool UseServerMode { get; private set; } = true;
 
     public static void FlickMode() => UseServerMode = !UseServerMode;
+
+    public static void SetUseServerMode(bool useServerMode) => UseServerMode = useServerMode;
 }
