@@ -13,8 +13,21 @@ A background service that watches the Google Wallet feed in Slack and lets you c
    - **✓ &lt;Section&gt;** (shown when a previous one-off match suggests a section) records that section once only, in one tap.
    - After saving, the post is updated to show the pick (**Change…** re-opens the form) and 🔍 becomes ✅ on the `#wallet` message. Nothing is deleted.
 4. What a pick does:
-   - **Once only unticked** → a permanent match rule is added to the model straight away (validated against the Wallet title).
-   - **Once only ticked** → recorded in Slack only, to be applied at month end against the bank transaction (the bank date can differ from the payment date).
+   - **Once only unticked** → a permanent match rule is added to the model straight away (validated against the Wallet title), with `"Source": "Slack"`.
+     **Change…** replaces it: the previous rule is deleted first, but only if it has `"Source": "Slack"` (rules created in the app are never touched).
+   - **Once only ticked** → recorded in Slack only (nothing written to the model). It's offered as a suggestion when categorising in the app (below),
+     because the bank's date for the payment can differ from the payment date.
+
+## In the app
+
+When categorising, bank transactions are paired with Wallet payments: **same amount**, bank date from the **payment day to 3 days after**.
+
+- **Unmatched rows**: if a paired payment was categorised in Slack, its section, *Once only* and *Description* are pre-filled as the suggestion
+  (taking priority over a suggestion from a previous transaction). Click **+** to accept - this writes the usual rule / match-once on the bank's description.
+- **All rows** (matched or not) show a 📍 map link and a Slack link for the paired payment, or for each candidate (with its time) if more than one could be it.
+
+This reads an in-memory cache kept by the background service (no Slack calls while categorising), so it appears once the service has caught up after start-up.
+Slack keeps 90 days of history on the free plan, so older months show no Wallet details (their categorisation is safe in the model).
 
 ## State and recovery
 
@@ -81,5 +94,8 @@ User-secrets are only loaded in the Development environment, which is what `dotn
 
 ## Code
 
-- `AccountProcessor.Core/Wallet` – Slack-independent logic: message parsing, categorisation / pick validation, metadata record, processing plan. Unit tested in `AccountProcessor.Tests/WalletTests.cs`.
-- `AccountProcessor/Slack` – SlackNet integration: background service, Block Kit layouts, event / button / form handlers.
+- `AccountProcessor.Core/Wallet` – Slack-independent logic: message parsing, categorisation / pick validation, metadata record, processing plan,
+  pairing with bank transactions (`WalletPairing`, used by `TransactionCategoriser` via `IWalletPaymentStore`).
+  Unit tested in `AccountProcessor.Tests/WalletTests.cs` and `WalletSuggestionTests.cs`.
+- `AccountProcessor/Slack` – SlackNet integration: background service, payment cache (`SlackWalletPaymentStore`), Block Kit layouts, event / button / form handlers.
+- `AccountProcessor.Client/Pages/WalletLinks.razor` – map / Slack links shown on the Categorise tab rows.

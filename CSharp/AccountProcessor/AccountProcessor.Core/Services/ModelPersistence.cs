@@ -110,7 +110,7 @@ public static class ModelPersistence
                     .Select((s, nx) => new SectionMatches(
                         new SectionHeader(nx, s.SectionName, category, s.Month),
                         s.Matches.ToImmutableArray(m =>
-                            new Match(m.CreatedAt, m.Pattern, m.OverrideDescription, m.ExactDate)
+                            new Match(m.CreatedAt, m.Pattern, m.OverrideDescription, m.ExactDate, m.Source)
                         )))
                     .ToImmutableArray();
                 return new Category(category, sections);
@@ -135,7 +135,8 @@ public static class ModelPersistence
                                     m.CreatedAt,
                                     m.Pattern,
                                     m.OverrideDescription,
-                                    m.ExactDate))
+                                    m.ExactDate,
+                                    m.Source))
                         )))));
 
     private record ModelData(ImmutableArray<CategoryData> Categories);
@@ -178,7 +179,13 @@ public static class ModelPersistence
         }
     }
 
-    private record MatchData(DateTime? CreatedAt, string Pattern, string? OverrideDescription, DateOnly? ExactDate)
+    /// <param name="Source"> Where the match was created, e.g. <see cref="MatchSources.Slack"/>. Null (and omitted from the file, to keep it small) when created in the app. </param>
+    private record MatchData(
+        DateTime? CreatedAt,
+        string Pattern,
+        string? OverrideDescription,
+        DateOnly? ExactDate,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Source = null)
     {
         public bool DoesMatch(string search) =>
             _DoesMatch(Pattern, search) ||

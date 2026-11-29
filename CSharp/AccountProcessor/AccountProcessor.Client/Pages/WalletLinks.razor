@@ -1,0 +1,47 @@
+@using System.Collections.Immutable
+@using AccountProcessor.Core.Wallet
+
+@* Google Wallet payment(s) from Slack that could be this transaction: map and Slack links. Several if ambiguous. *@
+@foreach (var payment in Payments)
+{
+    var notification = payment.Notification;
+    var paidAt = TimeZoneInfo.ConvertTime(notification.PaidAt, WalletTime.UkTimeZone);
+    <MudStack Row="true" Spacing="0" Class="align-center" data-testid="wallet-links">
+        @if (notification.MapUrl != null)
+        {
+            <MudTooltip>
+                <ChildContent>
+                    <MudIconButton Icon="@Icons.Material.Filled.Place" Href=@notification.MapUrl Target="_blank" Size="Size.Small" Color="Color.Error" />
+                </ChildContent>
+                <TooltipContent>@_TooltipContent(payment, paidAt, "Map")</TooltipContent>
+            </MudTooltip>
+        }
+        @if (payment.SlackUrl != null)
+        {
+            <MudTooltip>
+                <ChildContent>
+                    <MudIconButton Icon="@Icons.Material.Filled.ChatBubbleOutline" Href=@payment.SlackUrl Target="_blank" Size="Size.Small" />
+                </ChildContent>
+                <TooltipContent>@_TooltipContent(payment, paidAt, "Slack")</TooltipContent>
+            </MudTooltip>
+        }
+        @if (Payments.Length > 1)
+        {
+            <MudText Typo="Typo.caption" Style="white-space: nowrap;">@paidAt.ToString("dd/MM HH:mm")</MudText>
+        }
+    </MudStack>
+}
+
+@code {
+    [Parameter, EditorRequired] public ImmutableArray<WalletPayment> Payments { get; set; }
+
+    /// <summary> "Merchant · time · link", then what happened in Slack (if anything) on a second line </summary>
+    private static RenderFragment _TooltipContent(WalletPayment payment, DateTimeOffset paidAt, string link) =>
+        @<div data-testid="wallet-tooltip">
+            <div>@payment.Notification.Merchant · @paidAt.ToString("ddd dd MMM HH:mm") · @link</div>
+            @if (payment.SlackStatus is { } status)
+            {
+                <div>@status</div>
+            }
+        </div>;
+}

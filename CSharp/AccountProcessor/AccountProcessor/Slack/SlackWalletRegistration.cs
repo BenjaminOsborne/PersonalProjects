@@ -19,9 +19,12 @@ public static class SlackWalletRegistration
 
         if (!options.IsConfigured)
         {
+            builder.Services.AddSingleton<IWalletPaymentStore, NoWalletPaymentStore>();
             builder.Services.AddHostedService<SlackWalletDisabledNotice>();
             return;
         }
+
+        builder.Services.AddSingleton<IWalletPaymentStore, SlackWalletPaymentStore>();
 
         builder.Services.AddSingleton<SlackWalletState>();
         builder.Services.AddSingleton<WalletSlackProcessor>();

@@ -26,6 +26,11 @@
                 </MudText>
             </CellTemplate>
         </TemplateColumn>
+        <TemplateColumn Title="Wallet">
+            <CellTemplate>
+                <WalletLinks Payments=@context.Item.Wallet />
+            </CellTemplate>
+        </TemplateColumn>
         <TemplateColumn Title="Category">
             <CellTemplate>
                 @* Fixed Width Selector *@

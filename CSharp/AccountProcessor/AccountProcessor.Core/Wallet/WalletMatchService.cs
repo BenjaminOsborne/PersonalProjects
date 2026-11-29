@@ -7,7 +7,11 @@ namespace AccountProcessor.Core.Wallet;
 public record WalletSectionOption(string Value, string Label, SectionHeader Section)
 {
     public static string KeyFor(SectionHeader section) =>
-        $"{section.Parent.Name}|{section.Name}|{section.Month?.ToString("yyyy-MM") ?? ""}";
+        KeyFor(section.Parent.Name, section.Name, section.Month?.ToString("yyyy-MM"));
+
+    /// <param name="month"> "yyyy-MM" for month-specific sections, else null </param>
+    public static string KeyFor(string? categoryName, string sectionName, string? month) =>
+        $"{categoryName}|{sectionName}|{month ?? ""}";
 
     public static string LabelFor(SectionHeader section) =>
         section.Month.HasValue
@@ -45,7 +49,8 @@ public interface IWalletMatchService
     bool CanCategorise();
     WalletEvaluation Evaluate(WalletNotification notification);
     ImmutableArray<WalletSectionOption> GetSectionOptions(DateOnly month);
-    OneOf<WalletPickResult, WalletPickErrors> ApplyPick(WalletNotification notification, WalletPick pick);
+    /// <param name="previous"> The record before this pick (e.g. when using "Change…"): a permanent rule it added is replaced </param>
+    OneOf<WalletPickResult, WalletPickErrors> ApplyPick(WalletNotification notification, WalletPick pick, WalletMatchRecord? previous = null);
 }
 
 /// <summary> Runs Wallet payments through the existing categorisation rules. Scoped (like <see cref="ITransactionCategoriser"/>). </summary>
@@ -76,7 +81,7 @@ public class WalletMatchService(ITransactionCategoriser categoriser) : IWalletMa
             .ToImmutableArray();
     }
 
-    public OneOf<WalletPickResult, WalletPickErrors> ApplyPick(WalletNotification notification, WalletPick pick)
+    public OneOf<WalletPickResult, WalletPickErrors> ApplyPick(WalletNotification notification, WalletPick pick, WalletMatchRecord? previous = null)
     {
         var errors = ImmutableDictionary.CreateBuilder<WalletPickField, string>();
 
@@ -111,18 +116,37 @@ public class WalletMatchService(ITransactionCategoriser categoriser) : IWalletMa
             return new WalletPickErrors(errors.ToImmutable());
         }
 
+        //Validated: now replace any rule this payment previously added from Slack
+        _DeletePreviousSlackRule(notification, previous);
+
         if (!pick.OnceOnly)
         {
             //Permanent rule: safe to write now, as it does not depend on the bank's transaction date
-            var applied = categoriser.ApplyMatch(new MatchRequest(notification.ToTransaction(), section!, matchOn, description));
+            var applied = categoriser.ApplyMatch(new MatchRequest(notification.ToTransaction(), section!, matchOn, description, Source: MatchSources.Slack));
             if (!applied.IsSuccess)
             {
                 return new WalletPickErrors(ImmutableDictionary<WalletPickField, string>.Empty.Add(WalletPickField.Section, applied.Error!));
             }
         }
-        //Once-only: recorded in Slack only. Applied at month-end against the bank transaction (whose date may differ from the payment date).
+        //Once-only: recorded in Slack only. Offered as a suggestion on the bank transaction when categorising (its date may differ from the payment date).
 
         return new WalletPickResult(section!, matchOn, description, pick.OnceOnly, RuleAdded: !pick.OnceOnly);
+    }
+
+    /// <summary> Only a permanent rule added from Slack is deleted (never an auto-match's rule, or one created in the app) </summary>
+    private void _DeletePreviousSlackRule(WalletNotification notification, WalletMatchRecord? previous)
+    {
+        if (previous is not { IsPicked: true, OnceOnly: false } || previous.AutoMatched == true || previous.MatchOn == null)
+        {
+            return;
+        }
+        var section = GetSectionOptions(notification.Month).FirstOrDefault(o => o.Value == previous.PickedSectionKey)?.Section;
+        if (section == null)
+        {
+            return; //Section gone (so its rules are too)
+        }
+        var previousRule = new Match(null, previous.MatchOn, previous.Description, exactDate: null);
+        categoriser.DeleteMatch(new DeleteMatchRequest(section, previousRule, OnlyIfSource: MatchSources.Slack)); //Fails harmlessly if already removed
     }
 }
 

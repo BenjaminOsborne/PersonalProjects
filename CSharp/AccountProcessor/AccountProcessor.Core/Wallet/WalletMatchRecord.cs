@@ -38,6 +38,10 @@ public record WalletMatchRecord
 
     [JsonIgnore] public bool IsPicked => PickedSection != null;
 
+    /// <summary> Same format as <see cref="WalletSectionOption.KeyFor"/>, to find the picked section. Null if not picked. </summary>
+    [JsonIgnore] public string? PickedSectionKey =>
+        IsPicked ? WalletSectionOption.KeyFor(PickedCategory, PickedSection!, PickedSectionMonth) : null;
+
     public static WalletMatchRecord For(string sourceChannel, WalletNotification n) => new()
     {
         SourceChannel = sourceChannel,

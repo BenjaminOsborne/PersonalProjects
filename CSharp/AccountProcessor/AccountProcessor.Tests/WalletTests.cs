@@ -103,7 +103,7 @@ public class WalletMatchServiceTests
     private static (WalletMatchService Service, InMemoryModelStore Store) Create(MatchModel model)
     {
         var store = new InMemoryModelStore(model);
-        return (new WalletMatchService(new TransactionCategoriser(store)), store);
+        return (new WalletMatchService(new TransactionCategoriser(store, new NoWalletPaymentStore())), store);
     }
 
     private static MatchModel TestModel() => Model(

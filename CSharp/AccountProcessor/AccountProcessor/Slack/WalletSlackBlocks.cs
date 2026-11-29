@@ -125,9 +125,7 @@ public static class WalletSlackBlocks
     public static SlackNet.ModalViewDefinition Form(WalletActionContext context, ImmutableArray<WalletSectionOption> options)
     {
         var record = context.Record;
-        var initialSection = context.SectionValue ?? (record.IsPicked
-            ? options.FirstOrDefault(o => o.Section.Parent.Name == record.PickedCategory && o.Section.Name == record.PickedSection && (o.Section.Month?.ToString("yyyy-MM") ?? "") == (record.PickedSectionMonth ?? ""))?.Value
-            : null);
+        var initialSection = context.SectionValue ?? record.PickedSectionKey;
 
         var slackOptions = options
             .Select(o => new Option { Text = Plain(Truncate(o.Label, 75)), Value = o.Value })

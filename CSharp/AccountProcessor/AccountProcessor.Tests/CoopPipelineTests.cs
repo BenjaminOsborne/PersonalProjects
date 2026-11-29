@@ -21,7 +21,7 @@ public class CoopPipelineTests
 
     /// <summary> New instances per "request", mirroring the Scoped services in the app </summary>
     private ExcelFileHandler NewHandler() => new(NewCategoriser());
-    private TransactionCategoriser NewCategoriser() => new(new FileModelStore(_modelPath));
+    private TransactionCategoriser NewCategoriser() => new(new FileModelStore(_modelPath), new AccountProcessor.Core.Wallet.NoWalletPaymentStore());
 
     private async Task<CategoriseRequest> LoadRequestAsync()
     {
