@@ -3,7 +3,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
-# Restore first (cached unless a project file changes)
+# Pre-restore NuGet packages (layer cached unless a project file changes)
 COPY AccountProcessor/AccountProcessor.csproj AccountProcessor/
 COPY AccountProcessor.Client/AccountProcessor.Client.csproj AccountProcessor.Client/
 COPY AccountProcessor.Core/AccountProcessor.Core.csproj AccountProcessor.Core/
@@ -12,7 +12,9 @@ RUN dotnet restore AccountProcessor/AccountProcessor.csproj
 COPY AccountProcessor/ AccountProcessor/
 COPY AccountProcessor.Client/ AccountProcessor.Client/
 COPY AccountProcessor.Core/ AccountProcessor.Core/
-RUN dotnet publish AccountProcessor/AccountProcessor.csproj -c Release --no-restore -o /app/publish
+# No --no-restore: the SDK only adds the package holding _framework/blazor.web.js when it sees .razor files,
+# which are absent during the csproj-only restore above. Without it the UI renders but nothing is interactive.
+RUN dotnet publish AccountProcessor/AccountProcessor.csproj -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
