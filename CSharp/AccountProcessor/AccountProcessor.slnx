@@ -1,6 +1,7 @@
-<Solution>
+﻿<Solution>
   <Project Path="AccountProcessor.Client/AccountProcessor.Client.csproj" />
   <Project Path="AccountProcessor.Core/AccountProcessor.Core.csproj" />
+  <Project Path="AccountProcessor.E2ETests/AccountProcessor.E2ETests.csproj" />
   <Project Path="AccountProcessor.Tests/AccountProcessor.Tests.csproj" />
   <Project Path="AccountProcessor/AccountProcessor.csproj" />
 </Solution>

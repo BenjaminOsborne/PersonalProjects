@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <!-- Install browsers after build: pwsh bin/Debug/net11.0/playwright.ps1 install chromium -->
+    <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
+    <PackageReference Include="NUnit" Version="5.0.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.3.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AccountProcessor.Core\AccountProcessor.Core.csproj" />
+    <ProjectReference Include="..\AccountProcessor\AccountProcessor.csproj" />
+  </ItemGroup>
+
+  <!-- Share the scenario, xlsx reader and test data with the in-process tests -->
+  <ItemGroup>
+    <Compile Include="..\AccountProcessor.Tests\Shared\**\*.cs" Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\AccountProcessor.Tests\InMemoryModelStore.cs" Link="Shared\InMemoryModelStore.cs" />
+    <None Include="..\AccountProcessor.Tests\TestData\**" Link="TestData\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

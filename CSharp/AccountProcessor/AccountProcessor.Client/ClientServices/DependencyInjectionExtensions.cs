@@ -2,7 +2,7 @@
 
 public static class DependencyInjectionExtensions
 {
-    public static void ConfigureClientServices(this IServiceCollection services, IConfiguration configuration)
+    public static void ConfigureClientServices(this IServiceCollection services, IConfiguration configuration, string? backendUrlOverride = null)
     {
         services.AddSingleton<IClientExcelFileService, ClientExcelFileService>();
         services.AddSingleton<IClientMatchModelService, ClientMatchModelService>();
@@ -10,7 +10,7 @@ public static class DependencyInjectionExtensions
 
         services.AddSingleton(_ =>
         {
-            var uri = configuration["BackendUrl"];
+            var uri = backendUrlOverride ?? configuration["BackendUrl"];
             return new HttpClient { BaseAddress = new Uri(uri!) };
         });
     }

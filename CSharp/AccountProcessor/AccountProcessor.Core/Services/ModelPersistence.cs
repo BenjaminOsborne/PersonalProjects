@@ -3,13 +3,49 @@ using System.Diagnostics;
 
 namespace AccountProcessor.Core.Services;
 
+/// <summary> Abstraction over where the <see cref="MatchModel"/> is loaded from / written to. Enables tests to supply an in-memory or temp-file model. </summary>
+public interface IModelStore
+{
+    bool CanLoadModel();
+    MatchModel LoadModel();
+    void WriteModel(MatchModel model);
+}
+
+/// <summary> Default store: reads/writes the json file resolved by <see cref="ModelPersistence"/> (or an explicit file path if given). </summary>
+public class FileModelStore(string? explicitJsonPath = null) : IModelStore
+{
+    public bool CanLoadModel() =>
+        explicitJsonPath != null ? File.Exists(explicitJsonPath) : ModelPersistence.CanLoadModel();
+
+    public MatchModel LoadModel() =>
+        explicitJsonPath != null ? ModelPersistence.LoadModel(explicitJsonPath) : ModelPersistence.LoadModel();
+
+    public void WriteModel(MatchModel model)
+    {
+        if (explicitJsonPath != null)
+        {
+            ModelPersistence.WriteModel(model, explicitJsonPath);
+        }
+        else
+        {
+            ModelPersistence.WriteModel(model);
+        }
+    }
+}
+
 public static class ModelPersistence
 {
+    /// <summary> If set, this file path is used for the MatchModel.json (takes precedence over Google Drive locations). Used by tests. </summary>
+    public const string ModelPathEnvironmentVariable = "ACCOUNTPROCESSOR_MODEL_PATH";
+
     public static bool CanLoadModel() =>
         _GetModelJsonFilePath() != null;
 
     public static MatchModel LoadModel() =>
         _MapToDomainModel(_LoadModel());
+
+    public static MatchModel LoadModel(string jsonPath) =>
+        _MapToDomainModel(_LoadModelFrom(jsonPath));
 
     public static string GetRawJson() =>
         _GetJsonForDisplay(_LoadModel());
@@ -32,21 +68,36 @@ public static class ModelPersistence
     private static ModelData _LoadModel()
     {
         var jsonPath = _GetModelJsonFilePath() ?? throw new ApplicationException("Could not find MathModel.json");
-        return JsonHelper.Deserialise<ModelData>(File.ReadAllText(jsonPath))
-               ?? throw new ApplicationException("Could not initialise model from json file");
+        return _LoadModelFrom(jsonPath);
     }
-    
-    public static void WriteModel(MatchModel model)
+
+    private static ModelData _LoadModelFrom(string jsonPath) =>
+        JsonHelper.Deserialise<ModelData>(File.ReadAllText(jsonPath))
+        ?? throw new ApplicationException("Could not initialise model from json file");
+
+    public static void WriteModel(MatchModel model) =>
+        WriteModel(model, _GetModelJsonFilePath() ?? throw new ApplicationException("Could not find MathModel.json"));
+
+    public static void WriteModel(MatchModel model, string jsonPath)
     {
-        var jsonPath = _GetModelJsonFilePath() ?? throw new ApplicationException("Could not find MathModel.json");
         var persistenceData = _MapToPersistence(model);
         var content = JsonHelper.Serialise(persistenceData, writeIndented: true);
         File.WriteAllText(jsonPath, content);
     }
 
-    /// <remarks> Loads from GoogleDrive. Used to use: <see cref="DirectoryHelper.LoadModelFromSourceRepo"/> to load from source repo. </remarks>
-    private static string? _GetModelJsonFilePath() =>
-        DirectoryHelper.LoadModelFromGoogleDrive();
+    /// <remarks>
+    /// Uses <see cref="ModelPathEnvironmentVariable"/> if set, else loads from GoogleDrive.
+    /// Used to use: <see cref="DirectoryHelper.LoadModelFromSourceRepo"/> to load from source repo.
+    /// </remarks>
+    private static string? _GetModelJsonFilePath()
+    {
+        var overridePath = Environment.GetEnvironmentVariable(ModelPathEnvironmentVariable);
+        if (!overridePath.IsNullOrWhiteSpace())
+        {
+            return File.Exists(overridePath) ? overridePath : null;
+        }
+        return DirectoryHelper.LoadModelFromGoogleDrive();
+    }
 
     private static MatchModel _MapToDomainModel(ModelData data)
     {

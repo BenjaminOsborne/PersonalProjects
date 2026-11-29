@@ -12,7 +12,7 @@
         <PropertyColumn Property="x => x.Transaction.DateDisplay" Title="Date"/>
         <TemplateColumn Title="Transaction">
             <CellTemplate>
-                <MudPaper Elevation="0" Style="@("max-width:250px;")">
+                <MudPaper Elevation="0" Style="@("max-width:250px;")" data-testid="unmatched-description">
                     <MudLink Href=@context.Item.Hyperlink Target="_blank">
                         @context.Item.Transaction.Description
                     </MudLink>
@@ -29,7 +29,7 @@
         <TemplateColumn Title="Category">
             <CellTemplate>
                 @* Fixed Width Selector *@
-                <MudPaper Elevation="0" Width="275px">
+                <MudPaper Elevation="0" Width="275px" data-testid="unmatched-section">
                     <MudSelect T=string
                                @bind-Value=@context.Item.SelectionId
                                Placeholder="Choose category"
@@ -56,23 +56,23 @@
         </TemplateColumn>
         <TemplateColumn Title="Match On">
             <CellTemplate>
-                <MudTextField T=string @bind-Value=@context.Item.MatchOn Typo=Typo.body2/>
+                <MudTextField T=string @bind-Value=@context.Item.MatchOn Typo=Typo.body2 data-testid="unmatched-match-on"/>
             </CellTemplate>
         </TemplateColumn>
         <TemplateColumn Title="Description">
             <CellTemplate>
-                <MudTextField T=string @bind-Value=@context.Item.OverrideDescription Typo=Typo.body2/>
+                <MudTextField T=string @bind-Value=@context.Item.OverrideDescription Typo=Typo.body2 data-testid="unmatched-override-description"/>
             </CellTemplate>
         </TemplateColumn>
         <TemplateColumn Title="Once">
             <CellTemplate>
-                <MudCheckBox @bind-Value=@context.Item.AddOnlyForTransaction/>
+                <MudCheckBox @bind-Value=@context.Item.AddOnlyForTransaction data-testid="unmatched-once"/>
             </CellTemplate>
         </TemplateColumn>
         <TemplateColumn Title="Create">
             <CellTemplate>
                 <MudTooltip Text="Create">
-                    <MudIconButton Icon="@Icons.Material.Filled.Add" OnClick="@(() => AddNewMatchForRowAsync(context.Item))" Color="Color.Primary"/>
+                    <MudIconButton Icon="@Icons.Material.Filled.Add" OnClick="@(() => AddNewMatchForRowAsync(context.Item))" Color="Color.Primary" data-testid="unmatched-create"/>
                 </MudTooltip>
             </CellTemplate>
         </TemplateColumn>
