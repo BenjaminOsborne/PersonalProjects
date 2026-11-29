@@ -10,6 +10,7 @@ The application exports:
 - The categorised transactions into a spreadsheet, to be imported into a long term report
 
 It is built on ASP.NET Core 11
+
 ## Slack Wallet integration
 
 A background service (`AccountProcessor/Slack`, logic in `AccountProcessor.Core/Wallet`) watches Google Wallet payments posted to Slack `#wallet`,
