@@ -57,9 +57,7 @@ public class TransactionCategoriser(IModelStore modelStore, IWalletPaymentStore 
             .Select(x => x.Header)
             .OrderBy(x => x.Order)
             .ToImmutableArray();
-        var sections = model.Categories
-            .SelectMany(x => x.Sections)
-            .Where(x => x.Section.CanUseInMonth(month))
+        var sections = model.GetSectionsForMonth(month)
             .Select(x => new SectionUsage(Header: x.Section, LastUsed: GetSectionLastUsedAt(x.Matches)))
             .OrderBy(x => x.Header.Parent.Order)
             .ThenBy(x => x.Header.Order)
@@ -77,9 +75,7 @@ public class TransactionCategoriser(IModelStore modelStore, IWalletPaymentStore 
     public CategorisationResult Categorise(CategoriseRequest request)
     {
         var model = _GetModel();
-        var sections = model.Categories
-            .SelectMany(c => c.Sections)
-            .Where(s => s.Section.CanUseInMonth(request.Month)) //Month-specific sections must not match transactions in other months
+        var sections = model.GetSectionsForMonth(request.Month) //Month-specific sections must not match transactions in other months
             .ToImmutableArrayMany(s => s.Matches.Select(m => new { Section = s, Match = m }));
 
         var withMatch = request.Transactions
@@ -97,10 +93,8 @@ public class TransactionCategoriser(IModelStore modelStore, IWalletPaymentStore 
             });
 
         var payments = walletPayments.GetPayments();
-        var sectionsByKey = model.Categories
-            .SelectMany(c => c.Sections)
+        var sectionsByKey = model.GetSectionsForMonth(request.Month)
             .Select(s => s.Section)
-            .Where(s => s.CanUseInMonth(request.Month))
             .GroupBy(WalletSectionOption.KeyFor)
             .ToImmutableDictionary(g => g.Key, g => g.First());
 
@@ -298,7 +292,14 @@ public record SectionMatch(SectionHeader Section, Match Match);
 
 public record CategorisationResult(ImmutableArray<MatchedTransaction> Matched, ImmutableArray<UnMatchedTransaction> UnMatched);
 
-public record MatchModel(ImmutableArray<Category> Categories);
+public record MatchModel(ImmutableArray<Category> Categories)
+{
+    /// <summary> All sections (with their matches) usable in the given month: general sections, plus month-specific ones for that month only </summary>
+    public IEnumerable<SectionMatches> GetSectionsForMonth(DateOnly month) =>
+        Categories
+            .SelectMany(c => c.Sections)
+            .Where(s => s.Section.CanUseInMonth(month));
+}
 
 public abstract class Block
 {

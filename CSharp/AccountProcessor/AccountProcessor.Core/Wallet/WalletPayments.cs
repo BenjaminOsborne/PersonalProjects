@@ -56,12 +56,7 @@ public static class WalletPairing
         foreach (var candidate in candidates)
         {
             var record = candidate.Record;
-            if (record is not { IsPicked: true })
-            {
-                continue;
-            }
-            var key = $"{record.PickedCategory}|{record.PickedSection}|{record.PickedSectionMonth ?? ""}";
-            if (sectionsByKey.TryGetValue(key, out var section))
+            if (record?.PickedSectionKey is { } key && sectionsByKey.TryGetValue(key, out var section))
             {
                 return new SuggestedMatch(section, transaction.Description, SuggestedMatchOnce: record.OnceOnly == true)
                 {

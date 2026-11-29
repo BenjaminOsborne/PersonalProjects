@@ -7,7 +7,11 @@ namespace AccountProcessor.Core.Wallet;
 public record WalletSectionOption(string Value, string Label, SectionHeader Section)
 {
     public static string KeyFor(SectionHeader section) =>
-        $"{section.Parent.Name}|{section.Name}|{section.Month?.ToString("yyyy-MM") ?? ""}";
+        KeyFor(section.Parent.Name, section.Name, section.Month?.ToString("yyyy-MM"));
+
+    /// <param name="month"> "yyyy-MM" for month-specific sections, else null </param>
+    public static string KeyFor(string? categoryName, string sectionName, string? month) =>
+        $"{categoryName}|{sectionName}|{month ?? ""}";
 
     public static string LabelFor(SectionHeader section) =>
         section.Month.HasValue
@@ -136,8 +140,7 @@ public class WalletMatchService(ITransactionCategoriser categoriser) : IWalletMa
         {
             return;
         }
-        var key = $"{previous.PickedCategory}|{previous.PickedSection}|{previous.PickedSectionMonth ?? ""}";
-        var section = GetSectionOptions(notification.Month).FirstOrDefault(o => o.Value == key)?.Section;
+        var section = GetSectionOptions(notification.Month).FirstOrDefault(o => o.Value == previous.PickedSectionKey)?.Section;
         if (section == null)
         {
             return; //Section gone (so its rules are too)
