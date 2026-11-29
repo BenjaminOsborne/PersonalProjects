@@ -97,7 +97,7 @@ public enum FeedAction
 {
     /// <summary> Already handled </summary>
     Skip,
-    /// <summary> Not yet seen: categorise, then react ✅ or post to match channel and react 🔍 </summary>
+    /// <summary> Not yet seen (or 🔍 but its post was deleted): categorise, then react ✅ or post to match channel and react 🔍 </summary>
     Process,
     /// <summary> Post already exists (e.g. crashed before reacting) - just add the 🔍 reaction </summary>
     MarkNeedsMatch
@@ -105,7 +105,8 @@ public enum FeedAction
 
 /// <summary>
 /// Decides what to do with a feed message. State is held entirely in Slack:
-/// - Bot reaction ✅ / 🔍 on the feed message = processed
+/// - Bot reaction ✅ on the feed message = done
+/// - Bot reaction 🔍 = awaiting a pick, provided its post still exists in the match channel. If the post was deleted, the message is processed again.
 /// - A post in the match channel with <see cref="WalletMatchRecord.SourceTs"/> = already posted (guards against a crash between posting and reacting)
 /// </summary>
 public static class WalletFeedPlanner
@@ -115,12 +116,15 @@ public static class WalletFeedPlanner
 
     public static FeedAction Plan(FeedMessage message, IReadOnlySet<string> postedSourceTs)
     {
-        if (message.BotReactions.Contains(ReactionMatched) || message.BotReactions.Contains(ReactionNeedsMatch))
+        if (message.BotReactions.Contains(ReactionMatched))
         {
             return FeedAction.Skip;
         }
-        return postedSourceTs.Contains(message.Ts)
-            ? FeedAction.MarkNeedsMatch
-            : FeedAction.Process;
+        var posted = postedSourceTs.Contains(message.Ts);
+        if (message.BotReactions.Contains(ReactionNeedsMatch))
+        {
+            return posted ? FeedAction.Skip : FeedAction.Process; //Post deleted: re-process
+        }
+        return posted ? FeedAction.MarkNeedsMatch : FeedAction.Process;
     }
 }

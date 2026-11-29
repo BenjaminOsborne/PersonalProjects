@@ -177,6 +177,10 @@ public class WalletSlackProcessor(
         {
             case WalletEvaluation.Matched matched:
                 logger.LogInformation("Slack wallet: {Merchant} £{Amount} matched {Section}", notification.Merchant, notification.Amount, matched.Section.Name);
+                if (message.BotReactions.Contains(WalletFeedPlanner.ReactionNeedsMatch))
+                {
+                    await _TryUnreact(state.FeedChannelId, message.Ts, WalletFeedPlanner.ReactionNeedsMatch, ct); //Re-processed after its post was deleted
+                }
                 await _TryReact(state.FeedChannelId, message.Ts, WalletFeedPlanner.ReactionMatched, ct);
                 break;
 

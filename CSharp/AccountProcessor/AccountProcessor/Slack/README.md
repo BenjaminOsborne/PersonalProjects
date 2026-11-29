@@ -19,7 +19,8 @@ A background service that watches the Google Wallet feed in Slack and lets you c
 ## State and recovery
 
 All state lives in Slack, so there's no local database:
-- A **bot** reaction (✅ or 🔍) on a `#wallet` message = processed. Reactions from anyone else are ignored.
+- A **bot** ✅ on a `#wallet` message = done. A bot 🔍 = awaiting a pick in `#wallet-match`. Reactions from anyone else are ignored.
+- If a `#wallet-match` post is deleted, its `#wallet` message is processed again on the next start-up (✅ if a rule now matches, else a fresh post).
 - Each `#wallet-match` post carries message metadata (`event_type: wallet_match`) with the source message's `ts`, plus the pick once made.
 
 On start-up the service reads all visible `#wallet-match` posts, then scans all visible `#wallet` history (90 days on free Slack)

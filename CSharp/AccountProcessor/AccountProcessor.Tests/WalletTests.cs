@@ -224,10 +224,17 @@ public class WalletFeedPlannerTests
     public void New_message_is_processed() =>
         Assert.That(WalletFeedPlanner.Plan(Msg(), new HashSet<string>()), Is.EqualTo(FeedAction.Process));
 
-    [TestCase(WalletFeedPlanner.ReactionMatched)]
-    [TestCase(WalletFeedPlanner.ReactionNeedsMatch)]
-    public void Message_with_bot_reaction_is_skipped(string reaction) =>
-        Assert.That(WalletFeedPlanner.Plan(Msg(reaction), new HashSet<string>()), Is.EqualTo(FeedAction.Skip));
+    [Test]
+    public void Message_with_bot_tick_is_skipped() =>
+        Assert.That(WalletFeedPlanner.Plan(Msg(WalletFeedPlanner.ReactionMatched), new HashSet<string>()), Is.EqualTo(FeedAction.Skip));
+
+    [Test]
+    public void Message_awaiting_pick_with_post_is_skipped() =>
+        Assert.That(WalletFeedPlanner.Plan(Msg(WalletFeedPlanner.ReactionNeedsMatch), new HashSet<string> { "1.0" }), Is.EqualTo(FeedAction.Skip));
+
+    [Test]
+    public void Message_awaiting_pick_whose_post_was_deleted_is_reprocessed() =>
+        Assert.That(WalletFeedPlanner.Plan(Msg(WalletFeedPlanner.ReactionNeedsMatch), new HashSet<string>()), Is.EqualTo(FeedAction.Process));
 
     [Test]
     public void Already_posted_but_not_reacted_only_gets_reaction() =>
