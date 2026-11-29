@@ -22,7 +22,7 @@ public partial class FileActions
     [Parameter]
     public required HomeViewModel Model { get; init; }
     [Parameter]
-    public required Action<(FileActionType, Result)> OnFileActionFinished { get; init; }
+    public required Func<(FileActionType, Result), Task> OnFileActionFinished { get; init; }
 
     private bool _canCategoriseTransactions;
 
@@ -38,7 +38,7 @@ public partial class FileActions
     public async Task OnAccountFileConverted(WrappedResult<byte[]> result)
     {
         Model.OnFileExtractResult(result);
-        OnFileActionFinished((FileActionType.ConvertBankTransactionsFile, result));
+        await OnFileActionFinished((FileActionType.ConvertBankTransactionsFile, result));
 
         //If converted successfully - immediately load transactions for categorisation
         if (result.IsSuccess)
@@ -62,7 +62,7 @@ public partial class FileActions
     {
         var result = await _excelFileService.LoadTransactionsAsync(inputStream);
         await Model.LoadTransactionsAndCategoriseAsync(result);
-        OnFileActionFinished((FileActionType.LoadTransactions, result));
+        await OnFileActionFinished((FileActionType.LoadTransactions, result));
     }
 
     private async Task ExportCategorisedTransactions()
@@ -78,7 +78,7 @@ public partial class FileActions
         var result = await _OnFileResultDownloadBytes(result: fileBytes,
             fileName: $"CategorisedTransactions_{Model.Month!.Value:yyyy-MM}.xlsx");
         
-        OnFileActionFinished((FileActionType.ExportTransactions, result));
+        await OnFileActionFinished((FileActionType.ExportTransactions, result));
     }
 
     private async Task<Result> _OnFileResultDownloadBytes(WrappedResult<byte[]> result, string fileName)

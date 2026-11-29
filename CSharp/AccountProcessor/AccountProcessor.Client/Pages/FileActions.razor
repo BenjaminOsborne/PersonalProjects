@@ -41,13 +41,14 @@
                                        FilesChanged=@LoadTransactionsAndCategorise
                                        Accept=@FileConstants.ExtractedTransactionsFileExtension
                                        MaximumFileCount="1">
-                            <ActivatorContent>
-                                <MudButton Variant="Variant.Filled"
+                            <CustomContent Context="fileUpload">
+                                <MudButton OnClick=@fileUpload.OpenFilePickerAsync
+                                           Variant="Variant.Filled"
                                            Color=Color.Primary
                                            StartIcon=@Icons.Material.Filled.FileOpen
                                            Size=@Size.Medium>
                                 </MudButton>
-                            </ActivatorContent>
+                            </CustomContent>
                         </MudFileUpload>
                         <MudText Typo="Typo.body2" Class="mt-1">
                             <i>Loads an xlsx with Date, Description & Amount columns and runs categorisation.</i>
