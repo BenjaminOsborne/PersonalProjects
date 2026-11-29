@@ -39,7 +39,7 @@ public class WalletButtonHandler(
         if (action.ActionId == WalletSlackBlocks.ActionOpenForm)
         {
             var options = processor.GetSectionOptions(context.Record.ToNotification().Month);
-            await slack.Views.Open(request.TriggerId, WalletSlackBlocks.Form(context, options));
+            await slack.Views.Open(WalletSlackBlocks.Form(context, options), triggerId: request.TriggerId);
             return;
         }
 
@@ -49,7 +49,7 @@ public class WalletButtonHandler(
             //Suggestion no longer valid (e.g. section removed): fall back to the form
             logger.LogWarning("Slack wallet: suggestion failed: {Errors}", string.Join("; ", result.Error!.Errors.Values));
             var options = processor.GetSectionOptions(context.Record.ToNotification().Month);
-            await slack.Views.Open(request.TriggerId, WalletSlackBlocks.Form(context, options));
+            await slack.Views.Open(WalletSlackBlocks.Form(context, options), triggerId: request.TriggerId);
         }
     }
 }

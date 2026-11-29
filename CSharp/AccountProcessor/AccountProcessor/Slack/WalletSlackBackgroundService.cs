@@ -59,7 +59,8 @@ public class WalletSlackBackgroundService(
         var auth = await slack.Auth.Test(ct);
         var feedId = await _FindChannelId(options.FeedChannel, ct);
         var matchId = await _FindChannelId(options.MatchChannel, ct);
-        state.SetResolved(feedId, matchId, auth.UserId);
+        var botUserId = auth.UserId ?? throw new InvalidOperationException("Slack auth.test returned no bot user id - check Slack:BotToken is a bot (xoxb-) token");
+        state.SetResolved(feedId, matchId, botUserId);
         logger.LogInformation("Slack wallet: reading #{Feed}, posting to #{Match} as {Bot}", options.FeedChannel, options.MatchChannel, auth.User);
 
         //Connect before catching up, so nothing posted during catch-up is missed (it queues in LiveMessages)

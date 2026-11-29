@@ -180,9 +180,9 @@ public static class WalletSlackBlocks
         };
     }
 
-    public static WalletPick ReadForm(SlackNet.ViewState state)
+    public static WalletPick ReadForm(SlackNet.ViewState? state)
     {
-        var values = state.Values;
+        var values = state?.Values ?? new();
         T? Get<T>(string block) where T : SlackNet.ElementValue =>
             values.TryGetValue(block, out var actions) && actions.TryGetValue(block, out var value) ? value as T : null;
 

@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using AccountProcessor.Core.Services;
 using AccountProcessor.Core.Wallet;
 using AccountProcessor.Slack;
-using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SlackNet.Blocks;
 using static AccountProcessor.Tests.TestModelBuilder;
@@ -252,9 +251,9 @@ public class WalletSlackTests
         var section = new SectionHeader(1, "Coffee", CategoryHeader.Restaurants, new DateOnly(2026, 11, 1));
         var record = Record().WithPick(new WalletPickResult(section, "CO-OP*", "Co-op", OnceOnly: true, RuleAdded: false), DateTimeOffset.UnixEpoch.AddDays(1));
 
-        //Slack returns the payload via SlackNet's Newtonsoft JToken
-        var viaNewtonsoft = JToken.Parse(record.ToJson()).ToString(Newtonsoft.Json.Formatting.None);
-        var restored = WalletMatchRecord.FromJson(viaNewtonsoft);
+        //As written to / read from Slack message metadata by SlackNet
+        var viaSlackNet = SlackNet.JsonData.Parse(record.ToJson()).ToString();
+        var restored = WalletMatchRecord.FromJson(viaSlackNet);
 
         Assert.That(restored, Is.EqualTo(record));
         Assert.That(restored!.ToNotification().PaidAt, Is.EqualTo(new DateTimeOffset(2026, 11, 29, 11, 47, 12, TimeSpan.Zero)));
@@ -299,7 +298,7 @@ public class WalletSlackTests
         var options = new[] { new WalletSectionOption(WalletSectionOption.KeyFor(section), WalletSectionOption.LabelFor(section), section) }.ToImmutableArray();
         var form = WalletSlackBlocks.Form(new WalletActionContext(Record()), options);
 
-        Assert.That(form.PrivateMetadata.Length, Is.LessThan(3000));
+        Assert.That(form.PrivateMetadata!.Length, Is.LessThan(3000));
         var inputs = form.Blocks.OfType<InputBlock>().ToList();
         Assert.That(inputs.Select(i => i.BlockId), Is.EqualTo(new[]
         {

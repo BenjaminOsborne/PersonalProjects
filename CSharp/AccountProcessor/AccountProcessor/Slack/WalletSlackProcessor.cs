@@ -4,7 +4,6 @@ using System.Threading.Channels;
 using Channel = System.Threading.Channels.Channel;
 using AccountProcessor.Core;
 using AccountProcessor.Core.Wallet;
-using Newtonsoft.Json.Linq;
 using SlackNet;
 using SlackNet.Events;
 using SlackNet.WebApi;
@@ -263,13 +262,13 @@ public class WalletSlackProcessor(
 
     private static WalletMatchRecord? _ReadRecord(MessageEvent message) =>
         message.Metadata?.EventType == WalletMatchRecord.EventType
-            ? WalletMatchRecord.FromJson(message.Metadata.EventPayload?.ToString(Newtonsoft.Json.Formatting.None))
+            ? WalletMatchRecord.FromJson(message.Metadata.Payload?.ToString())
             : null;
 
     private static MessageMetadata _ToMetadata(WalletMatchRecord record) => new()
     {
         EventType = WalletMatchRecord.EventType,
-        EventPayload = JToken.Parse(record.ToJson())
+        Payload = JsonData.Parse(record.ToJson())
     };
 
     /// <summary> Top-level messages posted by people or the webhook (ignores edits, joins, thread replies etc.) </summary>
