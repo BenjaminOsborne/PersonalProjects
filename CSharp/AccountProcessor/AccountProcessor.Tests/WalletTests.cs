@@ -1,0 +1,278 @@
+using System.Collections.Immutable;
+using AccountProcessor.Core.Services;
+using AccountProcessor.Core.Wallet;
+using AccountProcessor.Slack;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using SlackNet.Blocks;
+using static AccountProcessor.Tests.TestModelBuilder;
+
+namespace AccountProcessor.Tests;
+
+public class WalletNotificationParserTests
+{
+    private const string SampleTs = "1795959000.000100"; //2026-11-29T11:30:00Z
+
+    /// <summary> Raw Slack text, as received via the API (links use Slack's &lt;url|text&gt; format) </summary>
+    private const string Sample =
+        ":credit_card: CO-OP GROUP FOOD RETAI\n" +
+        "£6.01 with Coop Debit Card\n" +
+        ":round_pushpin: <http://maps.google.com/maps?q=52.9638723,-1.2282417&amp;center=52.9638723,-1.2282417|Map> (±100 m)\n" +
+        "owner=ben · device=pixel-8 · at=2026-11-29T11:47:12+00:00 · v=1";
+
+    [Test]
+    public void Parses_sample_message()
+    {
+        var result = WalletNotificationParser.Parse(Sample, SampleTs);
+
+        Assert.That(result.IsSuccess, Is.True, result.Error);
+        var n = result.Result!;
+        Assert.That(n.SourceTs, Is.EqualTo(SampleTs));
+        Assert.That(n.Merchant, Is.EqualTo("CO-OP GROUP FOOD RETAI"));
+        Assert.That(n.Amount, Is.EqualTo(6.01m));
+        Assert.That(n.Card, Is.EqualTo("Coop Debit Card"));
+        Assert.That(n.MapUrl, Is.EqualTo("http://maps.google.com/maps?q=52.9638723,-1.2282417&center=52.9638723,-1.2282417"));
+        Assert.That(n.PaidAt, Is.EqualTo(new DateTimeOffset(2026, 11, 29, 11, 47, 12, TimeSpan.Zero)));
+        Assert.That(n.ToTransaction(), Is.EqualTo(new Transaction(new DateOnly(2026, 11, 29), "CO-OP GROUP FOOD RETAI", -6.01m)));
+    }
+
+    [Test]
+    public void Parses_markdown_style_link()
+    {
+        var text = Sample.Replace("<http://maps.google.com/maps?q=52.9638723,-1.2282417&amp;center=52.9638723,-1.2282417|Map>", "[Map](http://maps.google.com/maps?q=1,2)");
+
+        Assert.That(WalletNotificationParser.Parse(text, SampleTs).Result!.MapUrl, Is.EqualTo("http://maps.google.com/maps?q=1,2"));
+    }
+
+    [Test]
+    public void Falls_back_to_slack_time_if_at_is_missing_or_a_placeholder()
+    {
+        var placeholder = Sample.Replace("at=2026-11-29T11:47:12+00:00", "at=[time_iso]");
+        var missing = Sample.Replace(" · at=2026-11-29T11:47:12+00:00", "");
+
+        var expected = DateTimeOffset.FromUnixTimeSeconds(1795959000);
+        Assert.That(WalletNotificationParser.Parse(placeholder, SampleTs).Result!.PaidAt, Is.EqualTo(expected));
+        Assert.That(WalletNotificationParser.Parse(missing, SampleTs).Result!.PaidAt, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Payment_date_is_in_uk_time()
+    {
+        //00:30 BST on 1 Jul is still 30 Jun in UTC
+        var text = Sample.Replace("at=2026-11-29T11:47:12+00:00", "at=2026-06-30T23:30:00Z");
+
+        Assert.That(WalletNotificationParser.Parse(text, SampleTs).Result!.PaidOnDate, Is.EqualTo(new DateOnly(2026, 7, 1)));
+    }
+
+    [Test]
+    public void Location_and_footer_are_optional()
+    {
+        var result = WalletNotificationParser.Parse(":credit_card: TESCO STORES 1234\n£1,234.50 with Coop Debit Card", SampleTs);
+
+        Assert.That(result.IsSuccess, Is.True, result.Error);
+        Assert.That(result.Result!.Amount, Is.EqualTo(1234.50m));
+        Assert.That(result.Result.MapUrl, Is.Null);
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("hello world")]
+    [TestCase(":credit_card: TESCO\nno amount here")]
+    [TestCase("£6.01 with Coop Debit Card")]
+    public void Rejects_unrecognised_messages(string? text) =>
+        Assert.That(WalletNotificationParser.Parse(text, SampleTs).IsSuccess, Is.False);
+}
+
+public class WalletMatchServiceTests
+{
+    private static readonly DateOnly _nov = new(2026, 11, 1);
+    private static readonly DateOnly _dec = new(2026, 12, 1);
+
+    private static WalletNotification Payment(string merchant, int day = 29, decimal amount = 6.01m) =>
+        new("1795959000.000100", merchant, amount, "Coop Debit Card", null, new DateTimeOffset(2026, 11, day, 12, 0, 0, TimeSpan.Zero));
+
+    private static (WalletMatchService Service, InMemoryModelStore Store) Create(MatchModel model)
+    {
+        var store = new InMemoryModelStore(model);
+        return (new WalletMatchService(new TransactionCategoriser(store)), store);
+    }
+
+    private static MatchModel TestModel() => Model(
+        Category(CategoryHeader.Supermarkets,
+            Section(CategoryHeader.Supermarkets, 0, "Supermarket", null, Pattern("TESCO STORES*"), Once("CO-OP GROUP FOOD RETAI", new DateOnly(2026, 10, 3)))),
+        Category(CategoryHeader.Restaurants,
+            Section(CategoryHeader.Restaurants, 0, "Coffee"),
+            Section(CategoryHeader.Restaurants, 1, "Birthday meal", _dec)));
+
+    [Test]
+    public void Evaluate_matched_when_a_rule_matches()
+    {
+        var (service, _) = Create(TestModel());
+
+        var result = service.Evaluate(Payment("TESCO STORES 1234"));
+
+        Assert.That(result, Is.TypeOf<WalletEvaluation.Matched>());
+        Assert.That(((WalletEvaluation.Matched)result).Section.Name, Is.EqualTo("Supermarket"));
+    }
+
+    [Test]
+    public void Evaluate_unmatched_with_suggestion_from_previous_one_off_match()
+    {
+        var (service, _) = Create(TestModel());
+
+        var result = (WalletEvaluation.Unmatched)service.Evaluate(Payment("CO-OP GROUP FOOD RETAI"));
+
+        Assert.That(result.Suggestion!.SuggestedSection.Name, Is.EqualTo("Supermarket"));
+        Assert.That(result.Suggestion.SuggestedMatchOnce, Is.True);
+    }
+
+    [Test]
+    public void Evaluate_unmatched_without_suggestion()
+    {
+        var (service, _) = Create(TestModel());
+
+        Assert.That(((WalletEvaluation.Unmatched)service.Evaluate(Payment("PRET A MANGER"))).Suggestion, Is.Null);
+    }
+
+    [Test]
+    public void Section_options_only_include_sections_for_the_month()
+    {
+        var (service, _) = Create(TestModel());
+
+        Assert.That(service.GetSectionOptions(_nov).Select(o => o.Label),
+            Is.EqualTo(new[] { "Supermarkets: Supermarket", "Restaurants: Coffee" }));
+        Assert.That(service.GetSectionOptions(_dec).Select(o => o.Label),
+            Does.Contain("Restaurants: Birthday meal (Dec 26)"));
+    }
+
+    [Test]
+    public void ApplyPick_rule_writes_match_to_model()
+    {
+        var (service, store) = Create(TestModel());
+        var coffee = service.GetSectionOptions(_nov).Single(o => o.Section.Name == "Coffee").Value;
+
+        var result = service.ApplyPick(Payment("PRET A MANGER 123"), new WalletPick(coffee, "PRET A MANGER*", "Pret", OnceOnly: false));
+
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Success!.RuleAdded, Is.True);
+        var match = store.Model!.MatchesFor("Coffee").Single();
+        Assert.That((match.Pattern, match.OverrideDescription, match.ExactDate), Is.EqualTo(("PRET A MANGER*", "Pret", (DateOnly?)null)));
+        Assert.That(service.Evaluate(Payment("PRET A MANGER 456")), Is.TypeOf<WalletEvaluation.Matched>());
+    }
+
+    [Test]
+    public void ApplyPick_once_only_does_not_write_to_model()
+    {
+        var (service, store) = Create(TestModel());
+        var coffee = service.GetSectionOptions(_nov).Single(o => o.Section.Name == "Coffee").Value;
+
+        var result = service.ApplyPick(Payment("PRET A MANGER 123"), new WalletPick(coffee, MatchOn: null, Description: " ", OnceOnly: true));
+
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Success!.MatchOn, Is.EqualTo("PRET A MANGER 123"), "Blank Match On defaults to merchant");
+        Assert.That(result.Success.Description, Is.Null);
+        Assert.That(result.Success.RuleAdded, Is.False);
+        Assert.That(store.WriteCount, Is.Zero);
+    }
+
+    [Test]
+    public void ApplyPick_reports_field_errors()
+    {
+        var (service, store) = Create(TestModel());
+
+        var noSection = service.ApplyPick(Payment("PRET A MANGER"), new WalletPick(null, "PRET*", null, false));
+        var notMatching = service.ApplyPick(Payment("PRET A MANGER"), new WalletPick("x", "COSTA*", null, false));
+        var badDescription = service.ApplyPick(Payment("PRET A MANGER"), new WalletPick(null, "PRET*", "ab", false));
+        var monthMismatch = service.ApplyPick(Payment("PRET A MANGER"), new WalletPick(
+            WalletSectionOption.KeyFor(TestModel().FindSection("Birthday meal", _dec)), "PRET*", null, false));
+
+        Assert.That(noSection.Error!.Errors.Keys, Is.EquivalentTo(new[] { WalletPickField.Section }));
+        Assert.That(notMatching.Error!.Errors.Keys, Is.EquivalentTo(new[] { WalletPickField.Section, WalletPickField.MatchOn }));
+        Assert.That(notMatching.Error.Errors[WalletPickField.MatchOn], Does.Contain("PRET A MANGER"));
+        Assert.That(badDescription.Error!.Errors.Keys, Does.Contain(WalletPickField.Description));
+        Assert.That(monthMismatch.Error!.Errors.Keys, Is.EquivalentTo(new[] { WalletPickField.Section }), "December section can't be used for a November payment");
+        Assert.That(store.WriteCount, Is.Zero);
+    }
+}
+
+public class WalletFeedPlannerTests
+{
+    private static FeedMessage Msg(params string[] botReactions) => new("1.0", "text", [..botReactions]);
+
+    [Test]
+    public void New_message_is_processed() =>
+        Assert.That(WalletFeedPlanner.Plan(Msg(), new HashSet<string>()), Is.EqualTo(FeedAction.Process));
+
+    [TestCase(WalletFeedPlanner.ReactionMatched)]
+    [TestCase(WalletFeedPlanner.ReactionNeedsMatch)]
+    public void Message_with_bot_reaction_is_skipped(string reaction) =>
+        Assert.That(WalletFeedPlanner.Plan(Msg(reaction), new HashSet<string>()), Is.EqualTo(FeedAction.Skip));
+
+    [Test]
+    public void Already_posted_but_not_reacted_only_gets_reaction() =>
+        Assert.That(WalletFeedPlanner.Plan(Msg("thumbsup"), new HashSet<string> { "1.0" }), Is.EqualTo(FeedAction.MarkNeedsMatch));
+}
+
+public class WalletSlackTests
+{
+    private static WalletMatchRecord Record() => WalletMatchRecord.For("C123",
+        new WalletNotification("1795959000.000100", "CO-OP GROUP FOOD RETAI", 6.01m, "Coop Debit Card", "http://maps.google.com/maps?q=1,2", new DateTimeOffset(2026, 11, 29, 11, 47, 12, TimeSpan.Zero)));
+
+    [Test]
+    public void Record_survives_slack_metadata_round_trip()
+    {
+        var section = new SectionHeader(1, "Coffee", CategoryHeader.Restaurants, new DateOnly(2026, 11, 1));
+        var record = Record().WithPick(new WalletPickResult(section, "CO-OP*", "Co-op", OnceOnly: true, RuleAdded: false), DateTimeOffset.UnixEpoch.AddDays(1));
+
+        //Slack returns the payload via SlackNet's Newtonsoft JToken
+        var viaNewtonsoft = JToken.Parse(record.ToJson()).ToString(Newtonsoft.Json.Formatting.None);
+        var restored = WalletMatchRecord.FromJson(viaNewtonsoft);
+
+        Assert.That(restored, Is.EqualTo(record));
+        Assert.That(restored!.ToNotification().PaidAt, Is.EqualTo(new DateTimeOffset(2026, 11, 29, 11, 47, 12, TimeSpan.Zero)));
+        Assert.That(restored.IsPicked, Is.True);
+    }
+
+    [Test]
+    public void Button_values_fit_slack_limit()
+    {
+        var suggestion = new SuggestedMatch(new SectionHeader(0, "Supermarket", CategoryHeader.Supermarkets, null), "CO-OP GROUP FOOD RETAI", true);
+        var (_, blocks) = WalletSlackBlocks.UnmatchedPost(Record(), "https://example.slack.com/archives/C123/p1795959000000100", suggestion);
+
+        var buttons = blocks.OfType<ActionsBlock>().SelectMany(a => a.Elements).OfType<Button>().ToList();
+        Assert.That(buttons.Select(b => b.ActionId), Is.EqualTo(new[] { WalletSlackBlocks.ActionOpenForm, WalletSlackBlocks.ActionAcceptSuggestion }));
+        Assert.That(buttons.Select(b => b.Value.Length), Is.All.LessThan(2000));
+
+        var accept = WalletActionContext.FromJson(buttons[1].Value)!;
+        Assert.That(accept.SectionValue, Is.EqualTo("Supermarkets|Supermarket|"));
+        Assert.That(accept.Record, Is.EqualTo(Record()));
+    }
+
+    [Test]
+    public void Form_round_trips_entered_values()
+    {
+        var section = new SectionHeader(0, "Coffee", CategoryHeader.Restaurants, null);
+        var options = new[] { new WalletSectionOption(WalletSectionOption.KeyFor(section), WalletSectionOption.LabelFor(section), section) }.ToImmutableArray();
+        var form = WalletSlackBlocks.Form(new WalletActionContext(Record()), options);
+
+        Assert.That(form.PrivateMetadata.Length, Is.LessThan(3000));
+        var inputs = form.Blocks.OfType<InputBlock>().ToList();
+        Assert.That(inputs.Select(i => i.BlockId), Is.EqualTo(new[]
+        {
+            WalletSlackBlocks.BlockSection, WalletSlackBlocks.BlockOnceOnly, WalletSlackBlocks.BlockMatchOn, WalletSlackBlocks.BlockDescription
+        }));
+        Assert.That(((PlainTextInput)inputs[2].Element).InitialValue, Is.EqualTo("CO-OP GROUP FOOD RETAI"));
+
+        var state = new SlackNet.ViewState
+        {
+            Values = new()
+            {
+                [WalletSlackBlocks.BlockSection] = new() { [WalletSlackBlocks.BlockSection] = new StaticSelectValue { SelectedOption = new Option { Value = options[0].Value } } },
+                [WalletSlackBlocks.BlockOnceOnly] = new() { [WalletSlackBlocks.BlockOnceOnly] = new CheckboxGroupValue { SelectedOptions = [new Option { Value = "once" }] } },
+                [WalletSlackBlocks.BlockMatchOn] = new() { [WalletSlackBlocks.BlockMatchOn] = new PlainTextInputValue { Value = "CO-OP*" } },
+                [WalletSlackBlocks.BlockDescription] = new() { [WalletSlackBlocks.BlockDescription] = new PlainTextInputValue { Value = null! } }
+            }
+        };
+        Assert.That(WalletSlackBlocks.ReadForm(state), Is.EqualTo(new WalletPick(options[0].Value, "CO-OP*", null, OnceOnly: true)));
+    }
+}

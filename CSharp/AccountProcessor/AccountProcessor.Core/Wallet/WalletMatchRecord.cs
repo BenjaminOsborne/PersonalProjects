@@ -1,0 +1,119 @@
+using System.Collections.Immutable;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace AccountProcessor.Core.Wallet;
+
+/// <summary>
+/// Persisted (as Slack message metadata) on each post in the match channel, so that:
+/// - a restart knows which feed messages already have a post (no re-posting)
+/// - month-end processing can find the picks made in Slack
+/// Flat with snake_case names, as Slack metadata payloads expect.
+/// </summary>
+public record WalletMatchRecord
+{
+    public const string EventType = "wallet_match";
+
+    [JsonPropertyName("source_channel")] public required string SourceChannel { get; init; }
+    [JsonPropertyName("source_ts")] public required string SourceTs { get; init; }
+    [JsonPropertyName("merchant")] public required string Merchant { get; init; }
+    [JsonPropertyName("amount")] public required decimal Amount { get; init; }
+    /// <summary> Unix seconds (numbers survive Slack's metadata round-trip unchanged; date strings may not) </summary>
+    [JsonPropertyName("paid_at")] public required long PaidAtUnix { get; init; }
+    [JsonPropertyName("card")] public string? Card { get; init; }
+    [JsonPropertyName("map_url")] public string? MapUrl { get; init; }
+
+    [JsonPropertyName("picked_category")] public string? PickedCategory { get; init; }
+    [JsonPropertyName("picked_section")] public string? PickedSection { get; init; }
+    /// <summary> "yyyy-MM" for month-specific sections </summary>
+    [JsonPropertyName("picked_section_month")] public string? PickedSectionMonth { get; init; }
+    [JsonPropertyName("match_on")] public string? MatchOn { get; init; }
+    [JsonPropertyName("description")] public string? Description { get; init; }
+    [JsonPropertyName("once_only")] public bool? OnceOnly { get; init; }
+    [JsonPropertyName("picked_at")] public long? PickedAtUnix { get; init; }
+
+    [JsonIgnore] public DateTimeOffset PaidAt => DateTimeOffset.FromUnixTimeSeconds(PaidAtUnix);
+
+    [JsonIgnore] public bool IsPicked => PickedSection != null;
+
+    public static WalletMatchRecord For(string sourceChannel, WalletNotification n) => new()
+    {
+        SourceChannel = sourceChannel,
+        SourceTs = n.SourceTs,
+        Merchant = n.Merchant,
+        Amount = n.Amount,
+        PaidAtUnix = n.PaidAt.ToUnixTimeSeconds(),
+        Card = n.Card,
+        MapUrl = n.MapUrl
+    };
+
+    public WalletNotification ToNotification() =>
+        new(SourceTs, Merchant, Amount, Card, MapUrl, PaidAt);
+
+    public WalletMatchRecord WithPick(WalletPickResult pick, DateTimeOffset pickedAt) => this with
+    {
+        PickedCategory = pick.Section.Parent.Name,
+        PickedSection = pick.Section.Name,
+        PickedSectionMonth = pick.Section.Month?.ToString("yyyy-MM"),
+        MatchOn = pick.MatchOn,
+        Description = pick.Description,
+        OnceOnly = pick.OnceOnly,
+        PickedAtUnix = pickedAt.ToUnixTimeSeconds()
+    };
+
+    private static readonly JsonSerializerOptions _json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+    public string ToJson() => JsonSerializer.Serialize(this, _json);
+
+    public static WalletMatchRecord? FromJson(string? json)
+    {
+        if (json.IsNullOrWhiteSpace())
+        {
+            return null;
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<WalletMatchRecord>(json!, _json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary> A message read from the feed channel </summary>
+/// <param name="BotReactions"> Reactions added by this bot (reactions from anyone else are ignored) </param>
+public record FeedMessage(string Ts, string? Text, ImmutableArray<string> BotReactions);
+
+public enum FeedAction
+{
+    /// <summary> Already handled </summary>
+    Skip,
+    /// <summary> Not yet seen: categorise, then react ✅ or post to match channel and react 🔍 </summary>
+    Process,
+    /// <summary> Post already exists (e.g. crashed before reacting) - just add the 🔍 reaction </summary>
+    MarkNeedsMatch
+}
+
+/// <summary>
+/// Decides what to do with a feed message. State is held entirely in Slack:
+/// - Bot reaction ✅ / 🔍 on the feed message = processed
+/// - A post in the match channel with <see cref="WalletMatchRecord.SourceTs"/> = already posted (guards against a crash between posting and reacting)
+/// </summary>
+public static class WalletFeedPlanner
+{
+    public const string ReactionMatched = "white_check_mark";
+    public const string ReactionNeedsMatch = "mag";
+
+    public static FeedAction Plan(FeedMessage message, IReadOnlySet<string> postedSourceTs)
+    {
+        if (message.BotReactions.Contains(ReactionMatched) || message.BotReactions.Contains(ReactionNeedsMatch))
+        {
+            return FeedAction.Skip;
+        }
+        return postedSourceTs.Contains(message.Ts)
+            ? FeedAction.MarkNeedsMatch
+            : FeedAction.Process;
+    }
+}
