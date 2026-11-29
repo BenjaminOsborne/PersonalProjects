@@ -40,8 +40,8 @@ public interface ITransactionCategoriser
 /// a sequence of method calls can perform mutations.
 /// Note; service is Scoped so fresh instance for each request
 /// </summary>
-/// <param name="walletPayments"> Optional: Google Wallet payments from Slack, used for suggestions and map links </param>
-public class TransactionCategoriser(IModelStore modelStore, IWalletPaymentStore? walletPayments = null) : ITransactionCategoriser
+/// <param name="walletPayments"> Google Wallet payments from Slack, used for suggestions and map links (<see cref="NoWalletPaymentStore"/> if Slack isn't configured) </param>
+public class TransactionCategoriser(IModelStore modelStore, IWalletPaymentStore walletPayments) : ITransactionCategoriser
 {
     public bool CanCategoriseTransactions() => modelStore.CanLoadModel();
 
@@ -96,7 +96,7 @@ public class TransactionCategoriser(IModelStore modelStore, IWalletPaymentStore?
                 return new { Transaction = trans, ExactMatches = matches.PredicateTrue, HistoricMatches = matches.PredicateFalse };
             });
 
-        var payments = walletPayments?.GetPayments() ?? [];
+        var payments = walletPayments.GetPayments();
         var sectionsByKey = model.Categories
             .SelectMany(c => c.Sections)
             .Select(s => s.Section)

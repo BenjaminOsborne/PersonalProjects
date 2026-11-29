@@ -80,7 +80,7 @@ public class TransactionCategoriserWalletTests
         Category(CategoryHeader.Supermarkets,
             Section(CategoryHeader.Supermarkets, 0, "Supermarket")));
 
-    private static CategorisationResult Categorise(IWalletPaymentStore? store, params Transaction[] transactions) =>
+    private static CategorisationResult Categorise(IWalletPaymentStore store, params Transaction[] transactions) =>
         new TransactionCategoriser(new InMemoryModelStore(TestModel()), store)
             .Categorise(new CategoriseRequest([..transactions], WalletTestData.Nov));
 
@@ -163,9 +163,9 @@ public class TransactionCategoriserWalletTests
     }
 
     [Test]
-    public void No_store_means_no_wallet_details()
+    public void No_slack_means_no_wallet_details()
     {
-        var result = Categorise(store: null, WalletTestData.Bank(10, 3.50m));
+        var result = Categorise(new NoWalletPaymentStore(), WalletTestData.Bank(10, 3.50m));
 
         Assert.That(result.UnMatched.Single().Wallet, Is.Empty);
     }
@@ -218,7 +218,7 @@ public class MatchSourceTests
     {
         var store = new InMemoryModelStore(Model(Category(CategoryHeader.Restaurants,
             Section(CategoryHeader.Restaurants, 0, "Coffee", null, Pattern("PRET*")))));
-        var categoriser = new TransactionCategoriser(store);
+        var categoriser = new TransactionCategoriser(store, new NoWalletPaymentStore());
         var section = store.Model!.FindSection("Coffee");
 
         var result = categoriser.DeleteMatch(new DeleteMatchRequest(section, Pattern("PRET*"), OnlyIfSource: MatchSources.Slack));
@@ -235,7 +235,7 @@ public class WalletPickRuleReplacementTests
         var store = new InMemoryModelStore(Model(Category(CategoryHeader.Restaurants,
             Section(CategoryHeader.Restaurants, 0, "Coffee", null, coffeeMatches),
             Section(CategoryHeader.Restaurants, 1, "Lunch"))));
-        return (new WalletMatchService(new TransactionCategoriser(store)), store);
+        return (new WalletMatchService(new TransactionCategoriser(store, new NoWalletPaymentStore())), store);
     }
 
     private static string Key(WalletMatchService service, string section) =>

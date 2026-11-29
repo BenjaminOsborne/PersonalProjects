@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using AccountProcessor.Core.Services;
+using AccountProcessor.Core.Wallet;
 using NUnit.Framework;
 using static AccountProcessor.Tests.TestModelBuilder;
 
@@ -16,7 +17,7 @@ public class TransactionCategoriserTests
     private static (TransactionCategoriser Categoriser, InMemoryModelStore Store) Create(MatchModel? model)
     {
         var store = new InMemoryModelStore(model);
-        return (new TransactionCategoriser(store), store);
+        return (new TransactionCategoriser(store, new NoWalletPaymentStore()), store);
     }
 
     private static CategorisationResult Categorise(MatchModel model, DateOnly month, params Transaction[] transactions) =>
@@ -158,7 +159,7 @@ public class TransactionCategoriserTests
         Assert.That(added.ExactDate, Is.Null);
         Assert.That(added.CreatedAt, Is.Not.Null);
 
-        var categorised = new TransactionCategoriser(store).Categorise(new([transaction, Trans(9, "EDEN ECOMMERCE LTD")], _oct));
+        var categorised = new TransactionCategoriser(store, new NoWalletPaymentStore()).Categorise(new([transaction, Trans(9, "EDEN ECOMMERCE LTD")], _oct));
         Assert.That(categorised.UnMatched, Is.Empty);
         Assert.That(categorised.Matched.Select(x => x.SectionMatch.Match.GetDescription()), Is.All.EqualTo("Eden"));
     }
@@ -223,7 +224,7 @@ public class TransactionCategoriserTests
         Assert.That(added.Pattern, Is.EqualTo("Cash Withdrawal"));
         Assert.That(added.ExactDate, Is.EqualTo(transaction.Date));
 
-        var categorised = new TransactionCategoriser(store).Categorise(new([transaction, Trans(8, "Cash Withdrawal")], _oct));
+        var categorised = new TransactionCategoriser(store, new NoWalletPaymentStore()).Categorise(new([transaction, Trans(8, "Cash Withdrawal")], _oct));
         Assert.That(categorised.Matched.Single().Transaction.Date, Is.EqualTo(transaction.Date));
         Assert.That(categorised.UnMatched.Single().SuggestedMatch?.SuggestedMatchOnce, Is.True);
     }
