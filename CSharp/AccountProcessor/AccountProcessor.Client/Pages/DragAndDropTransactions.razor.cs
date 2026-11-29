@@ -123,7 +123,7 @@ public partial class DragAndDropTransactions
             };
         }
 
-        public string SectionDropZoneId { get; set; }
+        public required string SectionDropZoneId { get; set; }
         
         public string AmountDisplay => Transaction.AmountDisplay;
         public string DateDisplay => Transaction.DateDisplay;

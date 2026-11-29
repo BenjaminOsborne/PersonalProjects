@@ -52,7 +52,11 @@ public partial class AccountConverter
     {
         if (result.IsSuccess)
         {
-            await _jsInterop.SaveAsFileAsync(fileName, result.Result!);
+            var saveResult = await _jsInterop.SaveAsFileAsync(fileName, result.Result!);
+            if (!saveResult.IsSuccess)
+            {
+                result = WrappedResult.Fail<byte[]>(saveResult.Error!);
+            }
         }
 
         await OnAccountFileConverted.Invoke(result);

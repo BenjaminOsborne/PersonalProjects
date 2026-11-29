@@ -4,6 +4,7 @@ using AccountProcessor.Core;
 using AccountProcessor.Core.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace AccountProcessor.Client.Pages;
@@ -479,10 +480,20 @@ public static class HomeExstensions
         return inputStream;
     }
 
-    public static async Task SaveAsFileAsync(this Microsoft.JSInterop.IJSRuntime jsInterop,
+    public static async Task<Result> SaveAsFileAsync(this IJSRuntime jsInterop,
         string fileName,
-        byte[] file) =>
-        await jsInterop.InvokeAsync<object>(
-            "jsSaveAsFile",
-            args: [fileName, Convert.ToBase64String(file)]);
+        byte[] file)
+    {
+        try
+        {
+            await jsInterop.InvokeVoidAsync(
+                "jsSaveAsFile",
+                args: [fileName, Convert.ToBase64String(file)]);
+            return Result.Success;
+        }
+        catch (JSException ex)
+        {
+            return Result.Fail($"Failed to save file '{fileName}': {ex.Message}");
+        }
+    }
 }
