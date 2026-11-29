@@ -5,7 +5,46 @@ namespace AccountProcessor.Core.Wallet;
 
 /// <summary> A Google Wallet payment seen in Slack, with its #wallet-match record (and pick) if it has one </summary>
 /// <param name="SlackUrl"> Link to the #wallet-match post if there is one, else the #wallet message </param>
-public record WalletPayment(WalletNotification Notification, WalletMatchRecord? Record, string? SlackUrl);
+public record WalletPayment(WalletNotification Notification, WalletMatchRecord? Record, string? SlackUrl)
+{
+    /// <summary>
+    /// What happened to this payment in Slack, for display. Null if it matched a rule as soon as it arrived (no #wallet-match post).
+    /// e.g. "Picked in Slack: Supermarkets: Supermarket · once only · "Co-op top-up""
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? SlackStatus
+    {
+        get
+        {
+            var record = Record;
+            if (record == null)
+            {
+                return null;
+            }
+            if (!record.IsPicked)
+            {
+                return "Awaiting a pick in #wallet-match";
+            }
+            var section = record.PickedSectionMonth.IsNullOrEmpty()
+                ? $"{record.PickedCategory}: {record.PickedSection}"
+                : $"{record.PickedCategory}: {record.PickedSection} ({record.PickedSectionMonth})";
+            if (record.AutoMatched == true)
+            {
+                return $"Matched by existing rule: {section}";
+            }
+            var parts = new List<string>
+            {
+                $"Picked in Slack: {section}",
+                record.OnceOnly == true ? "once only" : "rule added"
+            };
+            if (!record.Description.IsNullOrEmpty())
+            {
+                parts.Add($"\"{record.Description}\"");
+            }
+            return parts.ToJoinedString(" · ");
+        }
+    }
+}
 
 /// <summary> In-memory view of Wallet payments, kept up to date by the Slack background service. Read on every categorisation, so must be cheap. </summary>
 public interface IWalletPaymentStore

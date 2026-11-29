@@ -69,6 +69,43 @@ public class WalletPairingTests
     }
 }
 
+public class WalletPaymentSlackStatusTests
+{
+    private static readonly SectionHeader _supermarket = new(0, "Supermarket", CategoryHeader.Supermarkets, null);
+
+    private static WalletMatchRecord Posted() => WalletMatchRecord.For("C1", WalletTestData.Notification(10, 6.01m, "CO-OP"));
+
+    [Test]
+    public void No_record_means_no_status() =>
+        Assert.That(WalletTestData.Payment(WalletTestData.Notification(10, 6.01m)).SlackStatus, Is.Null);
+
+    [Test]
+    public void Awaiting_pick() =>
+        Assert.That(WalletTestData.Payment(WalletTestData.Notification(10, 6.01m), Posted()).SlackStatus, Is.EqualTo("Awaiting a pick in #wallet-match"));
+
+    [Test]
+    public void Once_only_pick_with_description() =>
+        Assert.That(WalletTestData.Picked(10, 6.01m, _supermarket, onceOnly: true, description: "Co-op top-up").SlackStatus,
+            Is.EqualTo("Picked in Slack: Supermarkets: Supermarket · once only · \"Co-op top-up\""));
+
+    [Test]
+    public void Rule_pick_for_month_specific_section()
+    {
+        var birthday = new SectionHeader(1, "Birthday", CategoryHeader.Restaurants, new DateOnly(2026, 11, 1));
+
+        Assert.That(WalletTestData.Picked(10, 6.01m, birthday, onceOnly: false).SlackStatus,
+            Is.EqualTo("Picked in Slack: Restaurants: Birthday (2026-11) · rule added"));
+    }
+
+    [Test]
+    public void Auto_matched_by_rule()
+    {
+        var record = Posted().WithAutoMatch(_supermarket, new Match(null, "CO-OP*", null, null), DateTimeOffset.UnixEpoch);
+
+        Assert.That(WalletTestData.Payment(record.ToNotification(), record).SlackStatus, Is.EqualTo("Matched by existing rule: Supermarkets: Supermarket"));
+    }
+}
+
 public class TransactionCategoriserWalletTests
 {
     private static readonly SectionHeader _coffee = new(0, "Coffee", CategoryHeader.Restaurants, null);

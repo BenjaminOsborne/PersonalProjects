@@ -9,14 +9,20 @@
     <MudStack Row="true" Spacing="0" Class="align-center" data-testid="wallet-links">
         @if (notification.MapUrl != null)
         {
-            <MudTooltip Text=@($"{notification.Merchant} · {paidAt:ddd dd MMM HH:mm} · Map")>
-                <MudIconButton Icon="@Icons.Material.Filled.Place" Href=@notification.MapUrl Target="_blank" Size="Size.Small" Color="Color.Error" />
+            <MudTooltip>
+                <ChildContent>
+                    <MudIconButton Icon="@Icons.Material.Filled.Place" Href=@notification.MapUrl Target="_blank" Size="Size.Small" Color="Color.Error" />
+                </ChildContent>
+                <TooltipContent>@_TooltipContent(payment, paidAt, "Map")</TooltipContent>
             </MudTooltip>
         }
         @if (payment.SlackUrl != null)
         {
-            <MudTooltip Text=@($"{notification.Merchant} · {paidAt:ddd dd MMM HH:mm} · Slack")>
-                <MudIconButton Icon="@Icons.Material.Filled.ChatBubbleOutline" Href=@payment.SlackUrl Target="_blank" Size="Size.Small" />
+            <MudTooltip>
+                <ChildContent>
+                    <MudIconButton Icon="@Icons.Material.Filled.ChatBubbleOutline" Href=@payment.SlackUrl Target="_blank" Size="Size.Small" />
+                </ChildContent>
+                <TooltipContent>@_TooltipContent(payment, paidAt, "Slack")</TooltipContent>
             </MudTooltip>
         }
         @if (Payments.Length > 1)
@@ -28,4 +34,14 @@
 
 @code {
     [Parameter, EditorRequired] public ImmutableArray<WalletPayment> Payments { get; set; }
+
+    /// <summary> "Merchant · time · link", then what happened in Slack (if anything) on a second line </summary>
+    private static RenderFragment _TooltipContent(WalletPayment payment, DateTimeOffset paidAt, string link) =>
+        @<div data-testid="wallet-tooltip">
+            <div>@payment.Notification.Merchant · @paidAt.ToString("ddd dd MMM HH:mm") · @link</div>
+            @if (payment.SlackStatus is { } status)
+            {
+                <div>@status</div>
+            }
+        </div>;
 }
