@@ -26,6 +26,9 @@ On start-up the service reads all visible `#wallet-match` posts, then scans all 
 and processes every message without a bot reaction. Posting happens before reacting, and a post found for an unreacted message just gets its 🔍,
 so a crash between the two never duplicates a post. Messages that can't be parsed are logged and left unreacted (retried on next start-up).
 
+After the catch-up, every `#wallet-match` post still awaiting a pick is re-checked against the current rules. Any that now match
+(e.g. you added a rule in the app since) are updated to "✅ … Matched by existing rule", and 🔍 becomes ✅ on the `#wallet` message.
+
 ## Slack app setup
 
 In your Slack app's settings (https://api.slack.com/apps):

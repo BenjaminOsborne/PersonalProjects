@@ -44,14 +44,22 @@ public class WalletSlackProcessor(
     IServiceScopeFactory scopeFactory,
     ILogger<WalletSlackProcessor> logger)
 {
+    /// <summary> Posts still awaiting a pick, found by <see cref="LoadPostedAsync"/> (post ts, record) </summary>
+    private readonly List<(string PostTs, WalletMatchRecord Record)> _pendingPosts = new();
+
     /// <summary> Reads all visible match-channel posts to find which feed messages already have one </summary>
     public async Task LoadPostedAsync(CancellationToken ct)
     {
+        _pendingPosts.Clear();
         await foreach (var message in _ReadHistory(state.MatchChannelId, ct))
         {
             if (_ReadRecord(message) is { } record)
             {
                 state.PostedSourceTs.TryAdd(record.SourceTs, 0);
+                if (!record.IsPicked)
+                {
+                    _pendingPosts.Add((message.Ts, record));
+                }
             }
         }
         logger.LogInformation("Slack wallet: found {Count} existing posts in match channel", state.PostedSourceTs.Count);
@@ -82,6 +90,48 @@ public class WalletSlackProcessor(
             }
         }
         logger.LogInformation("Slack wallet: catch-up scanned {Total} feed messages, processed {Processed}", messages.Count, processed);
+    }
+
+    /// <summary>
+    /// Re-runs pending posts (no pick yet) through the current rules. Any that now match - e.g. a rule added in the app since,
+    /// or a parsing fix - are updated to show the match, and 🔍 becomes ✅ on the feed message.
+    /// </summary>
+    public async Task RecheckPendingAsync(CancellationToken ct)
+    {
+        var resolved = 0;
+        foreach (var (postTs, record) in _pendingPosts)
+        {
+            WalletEvaluation evaluation;
+            using (var scope = scopeFactory.CreateScope())
+            {
+                var service = scope.ServiceProvider.GetRequiredService<IWalletMatchService>();
+                if (!service.CanCategorise())
+                {
+                    return;
+                }
+                evaluation = service.Evaluate(record.ToNotification());
+            }
+            if (evaluation is not WalletEvaluation.Matched matched)
+            {
+                continue;
+            }
+
+            var updated = record.WithAutoMatch(matched.Section, matched.Match, DateTimeOffset.UtcNow);
+            try
+            {
+                await _UpdatePostAndMarkDone(state.MatchChannelId, postTs, updated, ct);
+            }
+            catch (SlackException ex)
+            {
+                //Stays pending; retried on the next start-up
+                logger.LogError(ex, "Slack wallet: failed to update pending post {PostTs}", postTs);
+                continue;
+            }
+            resolved++;
+            logger.LogInformation("Slack wallet: pending {Merchant} £{Amount} now matches {Section}", updated.Merchant, updated.Amount, matched.Section.Name);
+        }
+        logger.LogInformation("Slack wallet: re-checked {Total} pending posts, {Resolved} now match a rule", _pendingPosts.Count, resolved);
+        _pendingPosts.Clear();
     }
 
     public async Task ProcessLiveAsync(MessageEvent message, CancellationToken ct)
@@ -168,21 +218,7 @@ public class WalletSlackProcessor(
         var updated = context.Record.WithPick(result.Success!, DateTimeOffset.UtcNow);
         try
         {
-            if (context.PostChannel != null && context.PostTs != null)
-            {
-                var permalink = await _TryGetPermalink(updated.SourceChannel, updated.SourceTs, ct);
-                var (text, blocks) = WalletSlackBlocks.PickedPost(updated, permalink);
-                await slack.Chat.Update(new MessageUpdate
-                {
-                    ChannelId = context.PostChannel,
-                    Ts = context.PostTs,
-                    Text = text,
-                    Blocks = blocks,
-                    MetadataJson = _ToMetadata(updated)
-                }, ct);
-            }
-            await _TryUnreact(updated.SourceChannel, updated.SourceTs, WalletFeedPlanner.ReactionNeedsMatch, ct);
-            await _TryReact(updated.SourceChannel, updated.SourceTs, WalletFeedPlanner.ReactionMatched, ct);
+            await _UpdatePostAndMarkDone(context.PostChannel, context.PostTs, updated, ct);
         }
         catch (Exception ex)
         {
@@ -191,6 +227,26 @@ public class WalletSlackProcessor(
         }
         logger.LogInformation("Slack wallet: {Merchant} picked {Section} (once only: {Once})", updated.Merchant, updated.PickedSection, updated.OnceOnly);
         return result;
+    }
+
+    /// <summary> Replaces the match post with the picked layout + metadata, and swaps 🔍 for ✅ on the feed message </summary>
+    private async Task _UpdatePostAndMarkDone(string? postChannel, string? postTs, WalletMatchRecord updated, CancellationToken ct)
+    {
+        if (postChannel != null && postTs != null)
+        {
+            var permalink = await _TryGetPermalink(updated.SourceChannel, updated.SourceTs, ct);
+            var (text, blocks) = WalletSlackBlocks.PickedPost(updated, permalink);
+            await slack.Chat.Update(new MessageUpdate
+            {
+                ChannelId = postChannel,
+                Ts = postTs,
+                Text = text,
+                Blocks = blocks,
+                MetadataJson = _ToMetadata(updated)
+            }, ct);
+        }
+        await _TryUnreact(updated.SourceChannel, updated.SourceTs, WalletFeedPlanner.ReactionNeedsMatch, ct);
+        await _TryReact(updated.SourceChannel, updated.SourceTs, WalletFeedPlanner.ReactionMatched, ct);
     }
 
     public ImmutableArray<WalletSectionOption> GetSectionOptions(DateOnly month)
