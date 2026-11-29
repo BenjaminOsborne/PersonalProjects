@@ -1,0 +1,85 @@
+# Slack Wallet categorisation
+
+A background service that watches the Google Wallet feed in Slack and lets you categorise phone payments as they happen.
+
+## Flow
+
+1. The Wallet webhook posts each phone payment into `#wallet`.
+2. The service runs the payment title through the existing match rules:
+   - **Matched** → reacts ✅ on the `#wallet` message. Nothing else.
+   - **Not matched** → posts into `#wallet-match` (with a link back to the original) and reacts 🔍 on the `#wallet` message.
+3. In `#wallet-match`:
+   - **Categorise…** opens a form: *Section* (`Category: Section`, filtered to the payment's month), *Once only*, *Match on*, *Description*.
+   - **✓ &lt;Section&gt;** (shown when a previous one-off match suggests a section) records that section once only, in one tap.
+   - After saving, the post is updated to show the pick (**Change…** re-opens the form) and 🔍 becomes ✅ on the `#wallet` message. Nothing is deleted.
+4. What a pick does:
+   - **Once only unticked** → a permanent match rule is added to the model straight away (validated against the Wallet title).
+   - **Once only ticked** → recorded in Slack only, to be applied at month end against the bank transaction (the bank date can differ from the payment date).
+
+## State and recovery
+
+All state lives in Slack, so there's no local database:
+- A **bot** ✅ on a `#wallet` message = done. A bot 🔍 = awaiting a pick in `#wallet-match`. Reactions from anyone else are ignored.
+- If a `#wallet-match` post is deleted, its `#wallet` message is processed again on the next start-up (✅ if a rule now matches, else a fresh post).
+- Each `#wallet-match` post carries message metadata (`event_type: wallet_match`) with the source message's `ts`, plus the pick once made.
+
+On start-up the service reads all visible `#wallet-match` posts, then scans all visible `#wallet` history (90 days on free Slack)
+and processes every message without a bot reaction. Posting happens before reacting, and a post found for an unreacted message just gets its 🔍,
+so a crash between the two never duplicates a post. Messages that can't be parsed are logged and left unreacted (retried on next start-up).
+
+After the catch-up, every `#wallet-match` post still awaiting a pick is re-checked against the current rules. Any that now match
+(e.g. you added a rule in the app since) are updated to "✅ … Matched by existing rule", and 🔍 becomes ✅ on the `#wallet` message.
+
+## Slack app setup
+
+In your Slack app's settings (https://api.slack.com/apps):
+
+1. **Socket Mode**: enable it. Create an **App-Level Token** with scope `connections:write` (`xapp-...`).
+2. **OAuth & Permissions** → Bot Token Scopes:
+   - `channels:history`, `channels:read`, `chat:write`, `reactions:write`
+   - plus `groups:history`, `groups:read` if either channel is private
+3. **Event Subscriptions**: enable, and subscribe to bot event `message.channels` (and `message.groups` if private).
+4. **Interactivity & Shortcuts**: enable (no Request URL is needed with Socket Mode).
+5. Reinstall the app to the workspace, and copy the **Bot User OAuth Token** (`xoxb-...`).
+6. Create `#wallet-match`, and `/invite` the bot to both `#wallet` and `#wallet-match`.
+
+Equivalent app manifest fragment:
+
+```yaml
+features:
+  bot_user:
+    display_name: Account Processor
+oauth_config:
+  scopes:
+    bot: [channels:history, channels:read, chat:write, reactions:write]
+settings:
+  event_subscriptions:
+    bot_events: [message.channels]
+  interactivity:
+    is_enabled: true
+  socket_mode_enabled: true
+```
+
+## Configuration
+
+Tokens go in user-secrets (or environment variables `Slack__BotToken` / `Slack__AppToken`), never `appsettings.json`:
+
+```powershell
+cd AccountProcessor
+dotnet user-secrets set "Slack:BotToken" "xoxb-..."
+dotnet user-secrets set "Slack:AppToken" "xapp-..."
+```
+
+Optional settings (defaults shown):
+
+```json
+"Slack": { "Enabled": true, "FeedChannel": "wallet", "MatchChannel": "wallet-match" }
+```
+
+Without both tokens the service doesn't start (the app logs a notice), so tests and Slack-free runs are unaffected.
+User-secrets are only loaded in the Development environment, which is what `dotnet run` / `CmdRun.bat` use.
+
+## Code
+
+- `AccountProcessor.Core/Wallet` – Slack-independent logic: message parsing, categorisation / pick validation, metadata record, processing plan. Unit tested in `AccountProcessor.Tests/WalletTests.cs`.
+- `AccountProcessor/Slack` – SlackNet integration: background service, Block Kit layouts, event / button / form handlers.

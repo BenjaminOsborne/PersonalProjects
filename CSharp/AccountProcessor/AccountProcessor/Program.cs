@@ -1,6 +1,7 @@
 ﻿using AccountProcessor.Client.ClientServices;
 using AccountProcessor.Components;
 using AccountProcessor.Core.Services;
+using AccountProcessor.Slack;
 using MudBlazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,6 +18,9 @@ builder.Services.AddScoped<IMatchModelService, MatchModelService>();
 builder.Services.AddScoped<IExcelFileHandler, ExcelFileHandler>();
 builder.Services.AddScoped<ITransactionCategoriser, TransactionCategoriser>();
 builder.Services.AddSingleton<IModelStore>(_ => new FileModelStore());
+
+// Background service: categorises Google Wallet payments posted to Slack (only runs if Slack tokens are configured)
+builder.AddSlackWallet();
 
 // Optional config to set initial render mode (e.g. tests force "false" to run through WASM)
 if (builder.Configuration.GetValue<bool?>("UseServerMode") is { } useServerMode)
