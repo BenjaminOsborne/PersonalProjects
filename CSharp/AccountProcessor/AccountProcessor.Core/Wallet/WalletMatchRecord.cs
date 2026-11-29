@@ -31,6 +31,8 @@ public record WalletMatchRecord
     [JsonPropertyName("description")] public string? Description { get; init; }
     [JsonPropertyName("once_only")] public bool? OnceOnly { get; init; }
     [JsonPropertyName("picked_at")] public long? PickedAtUnix { get; init; }
+    /// <summary> True if resolved by an existing model rule (added after the post was made) rather than picked in Slack </summary>
+    [JsonPropertyName("auto_matched")] public bool? AutoMatched { get; init; }
 
     [JsonIgnore] public DateTimeOffset PaidAt => DateTimeOffset.FromUnixTimeSeconds(PaidAtUnix);
 
@@ -50,6 +52,10 @@ public record WalletMatchRecord
     /// <remarks> Cleans <see cref="Merchant"/> so records posted before formatting was stripped still match rules </remarks>
     public WalletNotification ToNotification() =>
         new(SourceTs, WalletNotificationParser.CleanMerchant(Merchant), Amount, Card, MapUrl, PaidAt);
+
+    /// <summary> Resolved by a model rule: recorded as a non-once-only pick, as the rule will also match the bank transaction at month end </summary>
+    public WalletMatchRecord WithAutoMatch(Services.SectionHeader section, Services.Match match, DateTimeOffset matchedAt) =>
+        WithPick(new WalletPickResult(section, match.Pattern, match.OverrideDescription, OnceOnly: false, RuleAdded: false), matchedAt) with { AutoMatched = true };
 
     public WalletMatchRecord WithPick(WalletPickResult pick, DateTimeOffset pickedAt) => this with
     {

@@ -7,7 +7,7 @@ namespace AccountProcessor.Slack;
 /// <summary>
 /// 1. Resolves channel names and the bot's user id
 /// 2. Connects Socket Mode (no public endpoint needed) for live messages and button/form interactions
-/// 3. Catches up on the whole visible feed history
+/// 3. Catches up on the whole visible feed history, then re-checks posts still awaiting a pick against the current rules
 /// 4. Processes live feed messages one at a time (so catch-up and live events never race)
 /// </summary>
 public class WalletSlackBackgroundService(
@@ -70,6 +70,7 @@ public class WalletSlackBackgroundService(
 
         await processor.LoadPostedAsync(ct);
         await processor.CatchUpAsync(ct);
+        await processor.RecheckPendingAsync(ct);
     }
 
     private async Task<string> _FindChannelId(string name, CancellationToken ct)

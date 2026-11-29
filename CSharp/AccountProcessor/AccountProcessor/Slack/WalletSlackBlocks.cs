@@ -102,7 +102,9 @@ public static class WalletSlackBlocks
         {
             details.Add($"Description \"{record.Description}\"");
         }
-        details.Add(record.OnceOnly == true ? "Once only (applied at month end)" : "Rule added to model");
+        details.Add(record.AutoMatched == true
+            ? "Matched by existing rule"
+            : record.OnceOnly == true ? "Once only (applied at month end)" : "Rule added to model");
 
         var blocks = new List<Block>
         {

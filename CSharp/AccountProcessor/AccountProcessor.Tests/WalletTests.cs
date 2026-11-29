@@ -255,6 +255,22 @@ public class WalletSlackTests
     }
 
     [Test]
+    public void Auto_match_records_rule_as_non_once_only_pick()
+    {
+        var section = new SectionHeader(0, "Supermarket", CategoryHeader.Supermarkets, null);
+        var match = new Match(null, "CO-OP GROUP *", "Co-op Supermarket", null);
+
+        var updated = Record().WithAutoMatch(section, match, DateTimeOffset.UnixEpoch);
+        var (_, blocks) = WalletSlackBlocks.PickedPost(updated, permalink: null);
+
+        Assert.That(updated.IsPicked, Is.True, "Not re-checked again on the next start-up");
+        Assert.That((updated.PickedCategory, updated.PickedSection, updated.MatchOn, updated.Description, updated.OnceOnly, updated.AutoMatched),
+            Is.EqualTo(("Supermarkets", "Supermarket", "CO-OP GROUP *", "Co-op Supermarket", (bool?)false, (bool?)true)));
+        Assert.That(WalletMatchRecord.FromJson(updated.ToJson()), Is.EqualTo(updated));
+        Assert.That(blocks.OfType<ContextBlock>().Single().Elements.OfType<Markdown>().Single().Text, Does.Contain("Matched by existing rule"));
+    }
+
+    [Test]
     public void Button_values_fit_slack_limit()
     {
         var suggestion = new SuggestedMatch(new SectionHeader(0, "Supermarket", CategoryHeader.Supermarkets, null), "CO-OP GROUP FOOD RETAI", true);
