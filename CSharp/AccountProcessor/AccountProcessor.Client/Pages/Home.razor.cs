@@ -23,13 +23,16 @@ public partial class Home
 
     private HomeViewModel Model = null!;
 
-    public void OnFileActionFinished((FileActionType type, Result result) actionParams)
+    public async Task OnFileActionFinished((FileActionType type, Result result) actionParams)
     {
         StateHasChanged(); //MUST refresh first otherwise cannot select disabled tab
 
         if (actionParams.result.IsSuccess && actionParams.type == FileActionType.LoadTransactions)
         {
-            TabsRef?.ActivatePanel(CategoriseTab);
+            if (TabsRef != null && CategoriseTab != null)
+            {
+                await TabsRef.ActivatePanelAsync(CategoriseTab);
+            }
         }
     }
 

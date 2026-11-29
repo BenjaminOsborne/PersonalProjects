@@ -23,7 +23,7 @@ public interface IExcelFileHandler
     Task<WrappedResult<byte[]>> ExportCategorisedTransactionsToExcel(CategoriseRequest request);
 }
 
-public class ExcelFileHandler(ITransactionCategoriser transactionCategoriser) : IExcelFileHandler
+public partial class ExcelFileHandler(ITransactionCategoriser transactionCategoriser) : IExcelFileHandler
 {
     /// <summary> Note: "Balance" included in co-op report, but not required for loading transactions out to process </summary>
     private static readonly ImmutableArray<string> _transactionsRequiredColumnHeaders = ["Date", "Description", "Type", "Money In", "Money Out"];
@@ -32,21 +32,29 @@ public class ExcelFileHandler(ITransactionCategoriser transactionCategoriser) : 
         
     private const string _dateFormatExcelExport = "dd/MM/yyyy";
 
+    static ExcelFileHandler()
+    {
+        //EPPlus 8+ requires the license to be set once before any ExcelPackage is used
+        ExcelPackage.License.SetNonCommercialPersonal("AccountProcessor");
+    }
+
     #region CoopBank_ReverseCsvTransactionsToExcel
 
-    private class CoopBankCsvRow
+    /// <remarks> internal (not private) as required by the CsvHelper source generator </remarks>
+    [CsvRecord]
+    internal partial class CoopBankCsvRow
     {
-        [CsvHelper.Configuration.Attributes.Format("yyyy-MM-dd")]
+        [CsvFormat("yyyy-MM-dd")]
         public DateOnly Date { get; init; }
 
         public string Description { get; init; } = null!;
 
         public string Type { get; init; } = null!;
 
-        [CsvHelper.Configuration.Attributes.Name("Money In")]
+        [CsvColumn("Money In")]
         public decimal? MoneyIn { get; init; }
 
-        [CsvHelper.Configuration.Attributes.Name("Money Out")]
+        [CsvColumn("Money Out")]
         public decimal? MoneyOut { get; init; }
 
         public decimal Balance { get; init; }
@@ -70,13 +78,9 @@ public class ExcelFileHandler(ITransactionCategoriser transactionCategoriser) : 
     {
         try
         {
-            var config = new CsvHelper.Configuration.CsvConfiguration(CultureInfo.InvariantCulture)
-            {
-                MissingFieldFound = _ => { },
-            };
-
+            //Default options: InvariantCulture, and missing fields are read as empty
             using var reader = new StreamReader(inputCsv);
-            using var csv = new CsvReader(reader, config);
+            using var csv = CsvReader.Create(reader);
             var records = csv.GetRecords<CoopBankCsvRow>().ToImmutableArray();
 
             CoopBankCsvRow? previous = null;
@@ -125,7 +129,6 @@ public class ExcelFileHandler(ITransactionCategoriser transactionCategoriser) : 
 
     private static (ExcelPackage excel, ExcelWorksheet worksheet) _CreateNewExcel()
     {
-        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
         var excel = new ExcelPackage();
         var worksheet = excel.Workbook.Worksheets.Add("Default");
         return (excel, worksheet);
@@ -490,7 +493,6 @@ public class ExcelFileHandler(ITransactionCategoriser transactionCategoriser) : 
 
     private static async Task<ExcelPackage> _LoadFromExcelStream(Stream inputExcel)
     {
-        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
         var excel = new ExcelPackage();
         await excel.LoadAsync(inputExcel);
         return excel;

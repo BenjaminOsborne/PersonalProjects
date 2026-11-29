@@ -20,13 +20,14 @@
                            Accept=@SelectedAccountType.FileAccept
                            MaximumFileCount="1"
                            Disabled=@(!IsAccountTypeSelected)>
-                <ActivatorContent>
-                    <MudButton Variant="Variant.Filled"
+                <CustomContent Context="fileUpload">
+                    <MudButton OnClick=@fileUpload.OpenFilePickerAsync
+                               Variant="Variant.Filled"
                                Color=Color.Primary
                                StartIcon=@Icons.Material.Filled.FileOpen
                                Size=@Size.Medium>
                     </MudButton>
-                </ActivatorContent>
+                </CustomContent>
             </MudFileUpload>
         </MudItem>
     </MudGrid>
