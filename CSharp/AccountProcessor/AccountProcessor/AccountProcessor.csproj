@@ -1,9 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <!-- Slack tokens: dotnet user-secrets set "Slack:BotToken" "xoxb-..." (see Slack/README.md) -->
     <UserSecretsId>accountprocessor-3c1d5f0e-wallet-slack</UserSecretsId>
   </PropertyGroup>

@@ -84,9 +84,8 @@ public partial class FileActions
     private async Task<Result> _OnFileResultDownloadBytes(WrappedResult<byte[]> result, string fileName)
     {
         Model.OnFileExtractResult(result);
-        await (result.IsSuccess
-            ? _jsInterop.SaveAsFileAsync(fileName, result.Result!)
-            : Task.CompletedTask);
-        return result;
+        return result.IsSuccess
+            ? await _jsInterop.SaveAsFileAsync(fileName, result.Result!)
+            : result;
     }
 }

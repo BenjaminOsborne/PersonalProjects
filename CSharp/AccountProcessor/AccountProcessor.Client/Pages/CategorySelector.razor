@@ -21,15 +21,14 @@
     public required IReadOnlyList<string> Categories { get; init; }
 
     [Parameter]
-    public required string? InitialCategoryValue
-    {
-        init => _categoryValue = value;
-    }
+    public required string? InitialCategoryValue { get; init; }
 
     [Parameter]
     public required Action<string?> OnSetCategory { get; init; }
 
     private string? _categoryValue;
+
+    protected override void OnInitialized() => _categoryValue = InitialCategoryValue;
 
     private string? CategoryValue
     {
