@@ -69,6 +69,7 @@ public class TransactionCategoriser(IModelStore modelStore) : ITransactionCatego
         var model = _GetModel();
         var sections = model.Categories
             .SelectMany(c => c.Sections)
+            .Where(s => s.Section.CanUseInMonth(request.Month)) //Month-specific sections must not match transactions in other months
             .ToImmutableArrayMany(s => s.Matches.Select(m => new { Section = s, Match = m }));
 
         var withMatch = request.Transactions
