@@ -89,10 +89,10 @@ public static partial class WalletNotificationParser
             .Select(_Unescape)
             .ToArray();
 
-        var merchant = lines
+        var merchant = CleanMerchant(lines
             .Select(l => MerchantLine().Match(l))
             .FirstOrDefault(m => m.Success)?
-            .Groups["merchant"].Value;
+            .Groups["merchant"].Value);
         if (merchant.IsNullOrWhiteSpace())
         {
             return WrappedResult.Fail<WalletNotification>("No ':credit_card: <merchant>' line");
@@ -126,6 +126,10 @@ public static partial class WalletNotificationParser
 
         return WrappedResult.Create(new WalletNotification(sourceTs, merchant!, amount, card, mapUrl, paidAt.Value));
     }
+
+    /// <summary> Strips Slack mrkdwn formatting wrapping the title, e.g. "*CO-OP GROUP FOOD RETAI*" (bold) -> "CO-OP GROUP FOOD RETAI" </summary>
+    public static string CleanMerchant(string? merchant) =>
+        (merchant ?? "").Trim().Trim('*', '_', '~', '`').Trim();
 
     private static DateTimeOffset? _TryParseAt(IEnumerable<string> lines)
     {

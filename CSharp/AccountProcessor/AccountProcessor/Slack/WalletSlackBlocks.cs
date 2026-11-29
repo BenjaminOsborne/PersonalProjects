@@ -88,7 +88,7 @@ public static class WalletSlackBlocks
         {
             blocks.Add(new ContextBlock { Elements = [Mrkdwn("Suggested from a previous one-off match (✓ records it once only)")] });
         }
-        return ($"🔍 {record.Merchant} £{record.Amount:0.00} needs a category", blocks);
+        return ($"🔍 {WalletNotificationParser.CleanMerchant(record.Merchant)} £{record.Amount:0.00} needs a category", blocks);
     }
 
     /// <summary> Post once a pick has been made (kept, never deleted; "Change…" re-opens the form) </summary>
@@ -116,7 +116,7 @@ public static class WalletSlackBlocks
                 ]
             }
         };
-        return ($"✅ {record.Merchant} £{record.Amount:0.00} → {section}", blocks);
+        return ($"✅ {WalletNotificationParser.CleanMerchant(record.Merchant)} £{record.Amount:0.00} → {section}", blocks);
     }
 
     /// <summary> The "row" form: section, once only, match on, description </summary>
@@ -164,7 +164,7 @@ public static class WalletSlackBlocks
                     BlockId = BlockMatchOn,
                     Label = Plain("Match on"),
                     Hint = Plain("Pattern for the transaction title. Use * as a wildcard, e.g. CO-OP GROUP*"),
-                    Element = new PlainTextInput { ActionId = BlockMatchOn, InitialValue = context.MatchOn ?? record.MatchOn ?? record.Merchant }
+                    Element = new PlainTextInput { ActionId = BlockMatchOn, InitialValue = context.MatchOn ?? record.MatchOn ?? WalletNotificationParser.CleanMerchant(record.Merchant) }
                 },
                 new InputBlock
                 {
@@ -207,7 +207,7 @@ public static class WalletSlackBlocks
         {
             parts.Add($"<{permalink}|Original>");
         }
-        return $"*{Escape(record.Merchant)}* — £{record.Amount:0.00}\n{parts.ToJoinedString(" · ")}";
+        return $"*{Escape(WalletNotificationParser.CleanMerchant(record.Merchant))}* — £{record.Amount:0.00}\n{parts.ToJoinedString(" · ")}";
     }
 
     private static PlainText Plain(string text) => new() { Text = text };

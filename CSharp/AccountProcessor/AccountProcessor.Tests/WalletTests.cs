@@ -36,6 +36,16 @@ public class WalletNotificationParserTests
         Assert.That(n.ToTransaction(), Is.EqualTo(new Transaction(new DateOnly(2026, 11, 29), "CO-OP GROUP FOOD RETAI", -6.01m)));
     }
 
+    [TestCase("*CO-OP GROUP FOOD RETAI*")]
+    [TestCase("_CO-OP GROUP FOOD RETAI_")]
+    [TestCase(" * CO-OP GROUP FOOD RETAI * ")]
+    public void Strips_slack_formatting_from_merchant(string formatted)
+    {
+        var result = WalletNotificationParser.Parse(Sample.Replace("CO-OP GROUP FOOD RETAI", formatted), SampleTs);
+
+        Assert.That(result.Result!.Merchant, Is.EqualTo("CO-OP GROUP FOOD RETAI"));
+    }
+
     [Test]
     public void Parses_markdown_style_link()
     {
@@ -113,6 +123,17 @@ public class WalletMatchServiceTests
 
         Assert.That(result, Is.TypeOf<WalletEvaluation.Matched>());
         Assert.That(((WalletEvaluation.Matched)result).Section.Name, Is.EqualTo("Supermarket"));
+    }
+
+    [Test]
+    public void Evaluate_matches_bold_wallet_title_from_record_posted_before_fix()
+    {
+        var model = Model(Category(CategoryHeader.Supermarkets,
+            Section(CategoryHeader.Supermarkets, 0, "Supermarket", null, Pattern("CO-OP GROUP *", "Co-op Supermarket"))));
+        var (service, _) = Create(model);
+        var oldRecord = WalletMatchRecord.For("C123", Payment("*CO-OP GROUP FOOD RETAI*"));
+
+        Assert.That(service.Evaluate(oldRecord.ToNotification()), Is.TypeOf<WalletEvaluation.Matched>());
     }
 
     [Test]

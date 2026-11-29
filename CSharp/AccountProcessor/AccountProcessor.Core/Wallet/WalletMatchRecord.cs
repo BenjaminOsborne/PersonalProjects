@@ -47,8 +47,9 @@ public record WalletMatchRecord
         MapUrl = n.MapUrl
     };
 
+    /// <remarks> Cleans <see cref="Merchant"/> so records posted before formatting was stripped still match rules </remarks>
     public WalletNotification ToNotification() =>
-        new(SourceTs, Merchant, Amount, Card, MapUrl, PaidAt);
+        new(SourceTs, WalletNotificationParser.CleanMerchant(Merchant), Amount, Card, MapUrl, PaidAt);
 
     public WalletMatchRecord WithPick(WalletPickResult pick, DateTimeOffset pickedAt) => this with
     {
