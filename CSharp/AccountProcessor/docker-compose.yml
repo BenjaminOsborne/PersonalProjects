@@ -1,0 +1,25 @@
+# Usage: copy .env.example to .env, fill in the Slack tokens, then: docker compose up -d --build
+services:
+  accountprocessor:
+    build: .
+    image: accountprocessor:latest
+    container_name: accountprocessor
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    environment:
+      # Server-side HttpClient calls the app itself, so this must be the in-container address
+      BackendUrl: "http://localhost:8080"
+      FrontendUrl: "http://localhost:${HOST_PORT:-8080}"
+      Slack__BotToken: "${SLACK_BOT_TOKEN:-}"
+      Slack__AppToken: "${SLACK_APP_TOKEN:-}"
+    volumes:
+      # Live bind mount of the Google Drive (Mirror mode) folder holding MatchModel.json.
+      # Mount the FOLDER, not the file: Drive replaces files by rename, which a single-file mount would not see.
+      - type: bind
+        source: "${MODEL_DIR:-C:/Users/Ben/GoogleDrive/Finances/Accounting/AccountProcessor}"
+        target: /data
+      - dataprotection-keys:/home/app/.aspnet/DataProtection-Keys
+
+volumes:
+  dataprotection-keys:
