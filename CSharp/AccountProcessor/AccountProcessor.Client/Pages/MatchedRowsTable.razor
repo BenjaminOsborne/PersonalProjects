@@ -18,6 +18,11 @@
                 <MudText Typo=Typo.body2 Color=@context.Item.AmountColor>@context.Item.DisplayAmount</MudText>
             </CellTemplate>
         </TemplateColumn>
+        <TemplateColumn Title="Wallet">
+            <CellTemplate>
+                <WalletLinks Payments=@context.Item.Wallet />
+            </CellTemplate>
+        </TemplateColumn>
         <PropertyColumn Property="x => x.MatchPattern" Title="Match Pattern"/>
         <TemplateColumn Title="Clear">
             <CellTemplate>

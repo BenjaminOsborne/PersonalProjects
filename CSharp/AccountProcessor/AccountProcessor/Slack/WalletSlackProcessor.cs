@@ -18,20 +18,37 @@ public class SlackWalletState
     public string FeedChannelId { get; private set; } = "";
     public string MatchChannelId { get; private set; } = "";
     public string BotUserId { get; private set; } = "";
+    /// <summary> e.g. "https://myteam.slack.com/" - used to build message links without an API call </summary>
+    public string WorkspaceUrl { get; private set; } = "";
 
     /// <summary> Feed messages that have a post in the match channel </summary>
     public ConcurrentDictionary<string, byte> PostedSourceTs { get; } = new();
+
+    /// <summary> Cache of parsed feed payments, keyed by feed message ts (read by the categoriser via <see cref="SlackWalletPaymentStore"/>) </summary>
+    public ConcurrentDictionary<string, WalletNotification> FeedPayments { get; } = new();
+
+    /// <summary> Cache of match-channel records (with picks) and their post ts, keyed by feed message ts </summary>
+    public ConcurrentDictionary<string, (WalletMatchRecord Record, string? PostTs)> MatchRecords { get; } = new();
+
+    public void SetRecord(WalletMatchRecord record, string? postTs) =>
+        MatchRecords.AddOrUpdate(record.SourceTs, (record, postTs), (_, existing) => (record, postTs ?? existing.PostTs));
+
+    public string? PermalinkFor(string channelId, string? ts) =>
+        WorkspaceUrl.IsNullOrEmpty() || channelId.IsNullOrEmpty() || ts.IsNullOrEmpty()
+            ? null
+            : $"{WorkspaceUrl.TrimEnd('/')}/archives/{channelId}/p{ts!.Replace(".", "")}";
 
     /// <summary> Live feed messages, processed one at a time by the background service </summary>
     public Channel<MessageEvent> LiveMessages { get; } = System.Threading.Channels.Channel.CreateUnbounded<MessageEvent>(new UnboundedChannelOptions { SingleReader = true });
 
     public Task Ready => _ready.Task;
 
-    public void SetResolved(string feedChannelId, string matchChannelId, string botUserId)
+    public void SetResolved(string feedChannelId, string matchChannelId, string botUserId, string? workspaceUrl)
     {
         FeedChannelId = feedChannelId;
         MatchChannelId = matchChannelId;
         BotUserId = botUserId;
+        WorkspaceUrl = workspaceUrl ?? "";
         _ready.TrySetResult();
     }
 }
@@ -55,6 +72,7 @@ public class WalletSlackProcessor(
             if (_ReadRecord(message) is { } record)
             {
                 state.PostedSourceTs.TryAdd(record.SourceTs, 0);
+                state.SetRecord(record, message.Ts);
                 if (!record.IsPicked)
                 {
                     _pendingPosts.Add((message.Ts, record));
@@ -119,6 +137,7 @@ public class WalletSlackProcessor(
             try
             {
                 await _UpdatePostAndMarkDone(state.MatchChannelId, postTs, updated, ct);
+                state.SetRecord(updated, postTs);
             }
             catch (SlackException ex)
             {
@@ -145,6 +164,12 @@ public class WalletSlackProcessor(
     /// <returns> True if any action was taken </returns>
     public async Task<bool> ProcessAsync(FeedMessage message, CancellationToken ct)
     {
+        var parsed = WalletNotificationParser.Parse(message.Text, message.Ts);
+        if (parsed.IsSuccess)
+        {
+            state.FeedPayments[message.Ts] = parsed.Result!; //Cache every payment (incl. already processed) for map links when categorising
+        }
+
         var action = WalletFeedPlanner.Plan(message, state.PostedSourceTs.Keys.ToHashSet());
         switch (action)
         {
@@ -155,7 +180,6 @@ public class WalletSlackProcessor(
                 return true;
         }
 
-        var parsed = WalletNotificationParser.Parse(message.Text, message.Ts);
         if (!parsed.IsSuccess)
         {
             //No reaction: will be retried (and logged) on each startup, e.g. once the parser supports a new format
@@ -188,7 +212,7 @@ public class WalletSlackProcessor(
                 var permalink = await _TryGetPermalink(state.FeedChannelId, message.Ts, ct);
                 var (text, blocks) = WalletSlackBlocks.UnmatchedPost(record, permalink, unmatched.Suggestion);
                 //Post first (with metadata), then react: a crash in between is caught by PostedSourceTs on the next run
-                await slack.Chat.PostMessage(new Message
+                var posted = await slack.Chat.PostMessage(new Message
                 {
                     Channel = state.MatchChannelId,
                     Text = text,
@@ -198,6 +222,7 @@ public class WalletSlackProcessor(
                     MetadataJson = _ToMetadata(record)
                 }, ct);
                 state.PostedSourceTs.TryAdd(notification.SourceTs, 0);
+                state.SetRecord(record, posted.Ts);
                 await _TryReact(state.FeedChannelId, message.Ts, WalletFeedPlanner.ReactionNeedsMatch, ct);
                 logger.LogInformation("Slack wallet: {Merchant} £{Amount} posted for matching", notification.Merchant, notification.Amount);
                 break;
@@ -211,7 +236,7 @@ public class WalletSlackProcessor(
         OneOf<WalletPickResult, WalletPickErrors> result;
         using (var scope = scopeFactory.CreateScope())
         {
-            result = scope.ServiceProvider.GetRequiredService<IWalletMatchService>().ApplyPick(context.Record.ToNotification(), pick);
+            result = scope.ServiceProvider.GetRequiredService<IWalletMatchService>().ApplyPick(context.Record.ToNotification(), pick, previous: context.Record);
         }
         if (!result.IsSuccess)
         {
@@ -219,6 +244,7 @@ public class WalletSlackProcessor(
         }
 
         var updated = context.Record.WithPick(result.Success!, DateTimeOffset.UtcNow);
+        state.SetRecord(updated, context.PostTs); //The pick is made (and any rule written), so suggest it straight away
         try
         {
             await _UpdatePostAndMarkDone(context.PostChannel, context.PostTs, updated, ct);
@@ -281,27 +307,12 @@ public class WalletSlackProcessor(
             ? message.Text
             : message.Attachments?.Select(a => a.Text ?? a.Fallback).FirstOrDefault(t => !t.IsNullOrWhiteSpace());
 
-    /// <summary> All match records in the match channel posted on or after <paramref name="postedFrom"/> (used at month end) </summary>
-    public async Task<ImmutableArray<WalletMatchRecord>> ReadMatchRecordsAsync(DateTimeOffset postedFrom, CancellationToken ct)
-    {
-        var records = ImmutableArray.CreateBuilder<WalletMatchRecord>();
-        var oldestTs = postedFrom.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
-        await foreach (var message in _ReadHistory(state.MatchChannelId, ct, oldestTs))
-        {
-            if (_ReadRecord(message) is { } record)
-            {
-                records.Add(record);
-            }
-        }
-        return records.ToImmutable();
-    }
-
-    private async IAsyncEnumerable<MessageEvent> _ReadHistory(string channelId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct, string? oldestTs = null)
+    private async IAsyncEnumerable<MessageEvent> _ReadHistory(string channelId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         string? cursor = null;
         do
         {
-            var page = await slack.Conversations.History(channelId, oldestTs: oldestTs, limit: 200, includeAllMetadata: true, cursor: cursor, cancellationToken: ct);
+            var page = await slack.Conversations.History(channelId, limit: 200, includeAllMetadata: true, cursor: cursor, cancellationToken: ct);
             foreach (var message in page.Messages)
             {
                 yield return message;

@@ -1,0 +1,30 @@
+@using System.Collections.Immutable
+@using AccountProcessor.Core.Wallet
+
+@* Google Wallet payment(s) from Slack that could be this transaction: map and Slack links. Several if ambiguous. *@
+@foreach (var payment in Payments)
+{
+    var paidAt = TimeZoneInfo.ConvertTime(payment.PaidAt, WalletTime.UkTimeZone);
+    <MudStack Row="true" Spacing="0" Class="align-center" data-testid="wallet-links">
+        @if (payment.MapUrl != null)
+        {
+            <MudTooltip Text=@($"{payment.Merchant} · {paidAt:ddd dd MMM HH:mm} · Map")>
+                <MudIconButton Icon="@Icons.Material.Filled.Place" Href=@payment.MapUrl Target="_blank" Size="Size.Small" Color="Color.Error" />
+            </MudTooltip>
+        }
+        @if (payment.SlackUrl != null)
+        {
+            <MudTooltip Text=@($"{payment.Merchant} · {paidAt:ddd dd MMM HH:mm} · Slack")>
+                <MudIconButton Icon="@Icons.Material.Filled.ChatBubbleOutline" Href=@payment.SlackUrl Target="_blank" Size="Size.Small" />
+            </MudTooltip>
+        }
+        @if (Payments.Length > 1)
+        {
+            <MudText Typo="Typo.caption" Style="white-space: nowrap;">@paidAt.ToString("dd/MM HH:mm")</MudText>
+        }
+    </MudStack>
+}
+
+@code {
+    [Parameter, EditorRequired] public ImmutableArray<WalletContext> Payments { get; set; }
+}

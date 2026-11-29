@@ -1,14 +1,23 @@
 ﻿using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json.Serialization;
+using AccountProcessor.Core.Wallet;
 
 namespace AccountProcessor.Core.Services;
 
 public record AddSectionRequest(CategoryHeader CategoryHeader, string SectionName, DateOnly? MatchMonthOnly);
 
-public record MatchRequest(Transaction Transaction, SectionHeader Section, string? MatchOn, string? OverrideDescription);
+/// <param name="Source"> Recorded on the new match, e.g. <see cref="MatchSources.Slack"/>. Null when created in the app. </param>
+public record MatchRequest(Transaction Transaction, SectionHeader Section, string? MatchOn, string? OverrideDescription, string? Source = null);
 
-public record DeleteMatchRequest(SectionHeader Section, Match Match);
+/// <param name="OnlyIfSource"> If set, the match is only deleted if it has this <see cref="Match.Source"/> (e.g. Slack only replaces rules Slack created) </param>
+public record DeleteMatchRequest(SectionHeader Section, Match Match, string? OnlyIfSource = null);
+
+/// <summary> Values for <see cref="Match.Source"/> </summary>
+public static class MatchSources
+{
+    public const string Slack = "Slack";
+}
 
 public interface ITransactionCategoriser
 {
@@ -31,7 +40,8 @@ public interface ITransactionCategoriser
 /// a sequence of method calls can perform mutations.
 /// Note; service is Scoped so fresh instance for each request
 /// </summary>
-public class TransactionCategoriser(IModelStore modelStore) : ITransactionCategoriser
+/// <param name="walletPayments"> Optional: Google Wallet payments from Slack, used for suggestions and map links </param>
+public class TransactionCategoriser(IModelStore modelStore, IWalletPaymentStore? walletPayments = null) : ITransactionCategoriser
 {
     public bool CanCategoriseTransactions() => modelStore.CanLoadModel();
 
@@ -86,6 +96,14 @@ public class TransactionCategoriser(IModelStore modelStore) : ITransactionCatego
                 return new { Transaction = trans, ExactMatches = matches.PredicateTrue, HistoricMatches = matches.PredicateFalse };
             });
 
+        var payments = walletPayments?.GetPayments() ?? [];
+        var sectionsByKey = model.Categories
+            .SelectMany(c => c.Sections)
+            .Select(s => s.Section)
+            .Where(s => s.CanUseInMonth(request.Month))
+            .GroupBy(WalletSectionOption.KeyFor)
+            .ToImmutableDictionary(g => g.Key, g => g.First());
+
         var parition = withMatch.Partition(x => x.ExactMatches.Any());
         var matched = parition.PredicateTrue
             .ToImmutableArray(x =>
@@ -93,15 +111,24 @@ public class TransactionCategoriser(IModelStore modelStore) : ITransactionCatego
                     x.Transaction,
                     SectionMatches: x.ExactMatches
                         .ToImmutableArray(m => new SectionMatch(m.Section.Section, m.Match))
-                ));
+                )
+                {
+                    Wallet = WalletPairing.CandidatesFor(payments, x.Transaction).ToImmutableArray(WalletPairing.ToContext)
+                });
 
         var unmatched = parition.PredicateFalse
             .ToImmutableArray(unMatched =>
             {
-                var firstSuggest = unMatched.HistoricMatches
-                    .Select(x => new SuggestedMatch(x.Section.Section, x.Match.Pattern, SuggestedMatchOnce: x.Match.ExactDate.HasValue))
-                    .FirstOrDefault(x => x.SuggestedSection.CanUseInMonth(request.Month)); //Filter to where applicable this month
-                return new UnMatchedTransaction(unMatched.Transaction, firstSuggest);
+                var candidates = WalletPairing.CandidatesFor(payments, unMatched.Transaction);
+                //A pick made in Slack for this payment beats a suggestion from a previous transaction
+                var suggestion = WalletPairing.SuggestionFor(candidates, unMatched.Transaction, sectionsByKey)
+                    ?? unMatched.HistoricMatches
+                        .Select(x => new SuggestedMatch(x.Section.Section, x.Match.Pattern, SuggestedMatchOnce: x.Match.ExactDate.HasValue))
+                        .FirstOrDefault(x => x.SuggestedSection.CanUseInMonth(request.Month)); //Filter to where applicable this month
+                return new UnMatchedTransaction(unMatched.Transaction, suggestion)
+                {
+                    Wallet = candidates.ToImmutableArray(WalletPairing.ToContext)
+                };
             });
         return new CategorisationResult(matched, unmatched);
     }
@@ -127,14 +154,14 @@ public class TransactionCategoriser(IModelStore modelStore) : ITransactionCatego
 
     public Result ApplyMatch(MatchRequest request)
     {
-        var match = new Match(DateTime.UtcNow, pattern: request.MatchOn ?? "", overrideDescription: request.OverrideDescription, exactDate: null);
+        var match = new Match(DateTime.UtcNow, pattern: request.MatchOn ?? "", overrideDescription: request.OverrideDescription, exactDate: null, source: request.Source);
         return _AddNewMatch(request.Transaction, request.Section, match);
     }
 
     /// <remarks> Note: It is valid to specify <see cref="MatchRequest.MatchOn"/> (which may have a wild-card) as this can mean future transactions get a "suggestion", even if need to be confirmed. </remarks>
     public Result MatchOnce(MatchRequest request)
     {
-        var match = new Match(DateTime.UtcNow, request.MatchOn ?? request.Transaction.Description, request.OverrideDescription, request.Transaction.Date);
+        var match = new Match(DateTime.UtcNow, request.MatchOn ?? request.Transaction.Description, request.OverrideDescription, request.Transaction.Date, request.Source);
         return _AddNewMatch(request.Transaction, request.Section, match);
     }
 
@@ -150,6 +177,10 @@ public class TransactionCategoriser(IModelStore modelStore) : ITransactionCatego
         if (foundMatch == null)
         {
             return Result.Fail("Could not find model match to delete");
+        }
+        if (request.OnlyIfSource != null && foundMatch.Source != request.OnlyIfSource)
+        {
+            return Result.Fail($"Match was not created by {request.OnlyIfSource} - not deleted");
         }
         var result = sectionMatches.Result!.DeleteMatch(foundMatch);
         _WriteModel();
@@ -238,13 +269,27 @@ public record SectionUsage(SectionHeader Header, DateTime? LastUsed);
 
 public record SelectorData(bool IsModelLoaded, ImmutableArray<CategoryHeader>? Categories, ImmutableArray<SectionUsage>? Sections);
 
-public record SuggestedMatch(SectionHeader SuggestedSection, string SuggestedPattern, bool SuggestedMatchOnce);
+public record SuggestedMatch(SectionHeader SuggestedSection, string SuggestedPattern, bool SuggestedMatchOnce)
+{
+    /// <summary> Description to pre-fill (e.g. entered in Slack). Null to use the default. </summary>
+    public string? OverrideDescription { get; init; }
 
-public record UnMatchedTransaction(Transaction Transaction, SuggestedMatch? SuggestedMatch);
+    /// <summary> <see cref="MatchSources.Slack"/> if from a pick made in Slack, else null (from a previous transaction) </summary>
+    public string? Source { get; init; }
+}
+
+public record UnMatchedTransaction(Transaction Transaction, SuggestedMatch? SuggestedMatch)
+{
+    /// <summary> Google Wallet payments that could be this transaction (several if ambiguous) </summary>
+    public ImmutableArray<WalletContext> Wallet { get; init; } = [];
+}
 
 /// <summary> <see cref="SectionMatches"/> is in preference-order. Always at least 1 in collection. </summary>
 public record MatchedTransaction(Transaction Transaction, ImmutableArray<SectionMatch> SectionMatches)
 {
+    /// <summary> Google Wallet payments that could be this transaction (several if ambiguous) </summary>
+    public ImmutableArray<WalletContext> Wallet { get; init; } = [];
+
     /// <summary> As preference order, the current match is the first in the collection </summary>
     public SectionMatch SectionMatch => SectionMatches[0];
 }
@@ -409,12 +454,13 @@ public class Match
     private readonly Lazy<System.Text.RegularExpressions.Regex> _regex;
     private readonly int _wildCardCount;
 
-    public Match(DateTime? createdAt, string pattern, string? overrideDescription, DateOnly? exactDate)
+    public Match(DateTime? createdAt, string pattern, string? overrideDescription, DateOnly? exactDate, string? source = null)
     {
         CreatedAt = createdAt;
         Pattern = pattern;
         OverrideDescription = overrideDescription;
         ExactDate = exactDate;
+        Source = source;
         _wildCardCount = _GetWildCardCountFromPattern(pattern);
         _regex = LazyHelper.Create(() => _BuildRegex(pattern));
     }
@@ -465,6 +511,9 @@ public class Match
 
     /// <summary> If set - only applies to specific transaction. <see cref="Pattern"/> should be exact Transaction title at this point. </summary>
     public DateOnly? ExactDate { get; }
+
+    /// <summary> Where the match was created (e.g. <see cref="MatchSources.Slack"/>). Null when created in the app. </summary>
+    public string? Source { get; }
 
     public string GetDescription() => OverrideDescription ?? Pattern;
 

@@ -16,16 +16,15 @@ public static class SlackWalletRegistration
         var options = builder.Configuration.GetSection(SlackWalletOptions.SectionName).Get<SlackWalletOptions>() ?? new SlackWalletOptions();
         builder.Services.AddSingleton(options);
         builder.Services.AddScoped<IWalletMatchService, WalletMatchService>();
-        builder.Services.AddScoped<IWalletMonthEndService, WalletMonthEndService>();
 
         if (!options.IsConfigured)
         {
-            builder.Services.AddSingleton<IWalletPickSource, NoWalletPickSource>();
+            builder.Services.AddSingleton<IWalletPaymentStore, NoWalletPaymentStore>();
             builder.Services.AddHostedService<SlackWalletDisabledNotice>();
             return;
         }
 
-        builder.Services.AddSingleton<IWalletPickSource, SlackWalletPickSource>();
+        builder.Services.AddSingleton<IWalletPaymentStore, SlackWalletPaymentStore>();
 
         builder.Services.AddSingleton<SlackWalletState>();
         builder.Services.AddSingleton<WalletSlackProcessor>();

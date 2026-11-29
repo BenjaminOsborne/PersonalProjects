@@ -1,6 +1,7 @@
 ﻿using System.Collections.Immutable;
 using AccountProcessor.Core;
 using AccountProcessor.Core.Services;
+using AccountProcessor.Core.Wallet;
 
 namespace AccountProcessor.Client.Pages;
 
@@ -29,7 +30,8 @@ public record TransactionResultViewModel(
                     SelectionId = suggested?.Id, //If none suggested, leave empty
                     AddOnlyForTransaction = suggestMatchOnce,
                     MatchOn = description,
-                    OverrideDescription = description.ToCamelCase()
+                    OverrideDescription = (suggested != null ? x.SuggestedMatch!.OverrideDescription : null) ?? description.ToCamelCase(), //e.g. Description entered in Slack
+                    Wallet = x.Wallet
                 };
             });
 
@@ -39,7 +41,7 @@ public record TransactionResultViewModel(
                 var section = x.SectionMatch.Section;
                 var match = x.SectionMatch.Match;
                 var category = section.Parent;
-                return (Tr: x.Transaction, Match: match, Section: section, Category: category, CategoryKey: category.Order);
+                return (Tr: x.Transaction, Match: match, Section: section, Category: category, CategoryKey: category.Order, x.Wallet);
             })
             .GroupBy(x => x.CategoryKey)
             .OrderBy(x => x.Key)
@@ -55,7 +57,10 @@ public record TransactionResultViewModel(
                         t.Section,
                         t.Tr,
                         t.Tr.AmountDisplay,
-                        t.Match));
+                        t.Match)
+                    {
+                        Wallet = t.Wallet
+                    });
             });
 
         return new TransactionResultViewModel(unmatched, matched);
@@ -75,6 +80,9 @@ public record TransactionRowUnMatched(
     public string? OverrideDescription { get; set; }
     public bool AddOnlyForTransaction { get; set; }
 
+    /// <summary> Google Wallet payment(s) from Slack that could be this transaction </summary>
+    public ImmutableArray<WalletContext> Wallet { get; init; } = [];
+
     public MudBlazor.Color AmountColor => Transaction.AmountColor();
 
     public string? NewSectionCategory { get; set; }
@@ -90,6 +98,9 @@ public record TransactionRowMatched(
     string DisplayAmount,
     Match LatestMatch)
 {
+    /// <summary> Google Wallet payment(s) from Slack that could be this transaction </summary>
+    public ImmutableArray<WalletContext> Wallet { get; init; } = [];
+
     public string CategorySectionDisplay => $"{Category.Name}: {Section.Name}";
     public string MatchPattern => LatestMatch.Pattern;
     public string MatchDescription => LatestMatch.GetDescription();
