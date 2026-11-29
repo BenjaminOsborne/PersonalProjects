@@ -30,7 +30,7 @@ public record TransactionResultViewModel(
                     SelectionId = suggested?.Id, //If none suggested, leave empty
                     AddOnlyForTransaction = suggestMatchOnce,
                     MatchOn = description,
-                    OverrideDescription = (suggested != null ? x.SuggestedMatch!.OverrideDescription : null) ?? description.ToCamelCase(), //e.g. Description entered in Slack
+                    OverrideDescription = x.SuggestedMatch?.OverrideDescription ?? description.ToCamelCase(), //e.g. Description entered in Slack
                     Wallet = x.Wallet
                 };
             });
