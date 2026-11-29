@@ -81,7 +81,7 @@ public record TransactionRowUnMatched(
     public bool AddOnlyForTransaction { get; set; }
 
     /// <summary> Google Wallet payment(s) from Slack that could be this transaction </summary>
-    public ImmutableArray<WalletContext> Wallet { get; init; } = [];
+    public ImmutableArray<WalletPayment> Wallet { get; init; } = [];
 
     public MudBlazor.Color AmountColor => Transaction.AmountColor();
 
@@ -99,7 +99,7 @@ public record TransactionRowMatched(
     Match LatestMatch)
 {
     /// <summary> Google Wallet payment(s) from Slack that could be this transaction </summary>
-    public ImmutableArray<WalletContext> Wallet { get; init; } = [];
+    public ImmutableArray<WalletPayment> Wallet { get; init; } = [];
 
     public string CategorySectionDisplay => $"{Category.Name}: {Section.Name}";
     public string MatchPattern => LatestMatch.Pattern;

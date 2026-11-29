@@ -107,7 +107,7 @@ public class TransactionCategoriser(IModelStore modelStore, IWalletPaymentStore 
                         .ToImmutableArray(m => new SectionMatch(m.Section.Section, m.Match))
                 )
                 {
-                    Wallet = WalletPairing.CandidatesFor(payments, x.Transaction).ToImmutableArray(WalletPairing.ToContext)
+                    Wallet = WalletPairing.CandidatesFor(payments, x.Transaction)
                 });
 
         var unmatched = parition.PredicateFalse
@@ -121,7 +121,7 @@ public class TransactionCategoriser(IModelStore modelStore, IWalletPaymentStore 
                         .FirstOrDefault(x => x.SuggestedSection.CanUseInMonth(request.Month)); //Filter to where applicable this month
                 return new UnMatchedTransaction(unMatched.Transaction, suggestion)
                 {
-                    Wallet = candidates.ToImmutableArray(WalletPairing.ToContext)
+                    Wallet = candidates
                 };
             });
         return new CategorisationResult(matched, unmatched);
@@ -275,14 +275,14 @@ public record SuggestedMatch(SectionHeader SuggestedSection, string SuggestedPat
 public record UnMatchedTransaction(Transaction Transaction, SuggestedMatch? SuggestedMatch)
 {
     /// <summary> Google Wallet payments that could be this transaction (several if ambiguous) </summary>
-    public ImmutableArray<WalletContext> Wallet { get; init; } = [];
+    public ImmutableArray<WalletPayment> Wallet { get; init; } = [];
 }
 
 /// <summary> <see cref="SectionMatches"/> is in preference-order. Always at least 1 in collection. </summary>
 public record MatchedTransaction(Transaction Transaction, ImmutableArray<SectionMatch> SectionMatches)
 {
     /// <summary> Google Wallet payments that could be this transaction (several if ambiguous) </summary>
-    public ImmutableArray<WalletContext> Wallet { get; init; } = [];
+    public ImmutableArray<WalletPayment> Wallet { get; init; } = [];
 
     /// <summary> As preference order, the current match is the first in the collection </summary>
     public SectionMatch SectionMatch => SectionMatches[0];

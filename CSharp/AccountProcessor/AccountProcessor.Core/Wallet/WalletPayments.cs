@@ -19,9 +19,6 @@ public class NoWalletPaymentStore : IWalletPaymentStore
     public ImmutableArray<WalletPayment> GetPayments() => [];
 }
 
-/// <summary> Wallet details shown against a bank transaction (map link etc). Several if more than one payment could be it. </summary>
-public record WalletContext(DateTimeOffset PaidAt, string Merchant, decimal Amount, string? Card, string? MapUrl, string? SlackUrl);
-
 /// <summary>
 /// Pairs bank transactions with Wallet payments:
 /// - Same amount (bank payments are negative, Wallet amounts positive)
@@ -43,9 +40,6 @@ public static class WalletPairing
             .OrderBy(p => transaction.Date.DayNumber - p.Notification.PaidOnDate.DayNumber)
             .ThenBy(p => p.Notification.PaidAt)
             .ToImmutableArray();
-
-    public static WalletContext ToContext(WalletPayment payment) =>
-        new(payment.Notification.PaidAt, payment.Notification.Merchant, payment.Notification.Amount, payment.Notification.Card, payment.Notification.MapUrl, payment.SlackUrl);
 
     /// <summary>
     /// Suggestion from the closest candidate payment that was categorised in Slack, if its section can be used this month.

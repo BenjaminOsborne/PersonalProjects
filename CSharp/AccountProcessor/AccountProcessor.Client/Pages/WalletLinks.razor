@@ -4,17 +4,18 @@
 @* Google Wallet payment(s) from Slack that could be this transaction: map and Slack links. Several if ambiguous. *@
 @foreach (var payment in Payments)
 {
-    var paidAt = TimeZoneInfo.ConvertTime(payment.PaidAt, WalletTime.UkTimeZone);
+    var notification = payment.Notification;
+    var paidAt = TimeZoneInfo.ConvertTime(notification.PaidAt, WalletTime.UkTimeZone);
     <MudStack Row="true" Spacing="0" Class="align-center" data-testid="wallet-links">
-        @if (payment.MapUrl != null)
+        @if (notification.MapUrl != null)
         {
-            <MudTooltip Text=@($"{payment.Merchant} · {paidAt:ddd dd MMM HH:mm} · Map")>
-                <MudIconButton Icon="@Icons.Material.Filled.Place" Href=@payment.MapUrl Target="_blank" Size="Size.Small" Color="Color.Error" />
+            <MudTooltip Text=@($"{notification.Merchant} · {paidAt:ddd dd MMM HH:mm} · Map")>
+                <MudIconButton Icon="@Icons.Material.Filled.Place" Href=@notification.MapUrl Target="_blank" Size="Size.Small" Color="Color.Error" />
             </MudTooltip>
         }
         @if (payment.SlackUrl != null)
         {
-            <MudTooltip Text=@($"{payment.Merchant} · {paidAt:ddd dd MMM HH:mm} · Slack")>
+            <MudTooltip Text=@($"{notification.Merchant} · {paidAt:ddd dd MMM HH:mm} · Slack")>
                 <MudIconButton Icon="@Icons.Material.Filled.ChatBubbleOutline" Href=@payment.SlackUrl Target="_blank" Size="Size.Small" />
             </MudTooltip>
         }
@@ -26,5 +27,5 @@
 }
 
 @code {
-    [Parameter, EditorRequired] public ImmutableArray<WalletContext> Payments { get; set; }
+    [Parameter, EditorRequired] public ImmutableArray<WalletPayment> Payments { get; set; }
 }

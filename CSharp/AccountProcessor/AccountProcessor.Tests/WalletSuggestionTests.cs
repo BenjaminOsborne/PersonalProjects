@@ -144,8 +144,8 @@ public class TransactionCategoriserWalletTests
         var result = Categorise(store, WalletTestData.Bank(10, 20m, "DOMINOS PIZZA"), WalletTestData.Bank(12, 3.50m, "COFFEE"));
 
         var matched = result.Matched.Single().Wallet.Single();
-        Assert.That((matched.Merchant, matched.MapUrl, matched.SlackUrl), Is.EqualTo(("DOMINOS", "http://maps.google.com/maps?q=1,2", "https://team.slack.com/archives/C1/p1")));
-        Assert.That(result.UnMatched.Single().Wallet.Select(w => w.Merchant), Is.EqualTo(new[] { "COSTA", "PRET" }));
+        Assert.That((matched.Notification.Merchant, matched.Notification.MapUrl, matched.SlackUrl), Is.EqualTo(("DOMINOS", "http://maps.google.com/maps?q=1,2", "https://team.slack.com/archives/C1/p1")));
+        Assert.That(result.UnMatched.Single().Wallet.Select(w => w.Notification.Merchant), Is.EqualTo(new[] { "COSTA", "PRET" }));
     }
 
     [Test]
@@ -180,7 +180,10 @@ public class TransactionCategoriserWalletTests
         var roundTrip = JsonSerializer.Deserialize<CategorisationResult>(JsonSerializer.Serialize(result, options), options)!;
 
         var unmatched = roundTrip.UnMatched.Single();
-        Assert.That(unmatched.Wallet.Single().MapUrl, Is.EqualTo("http://maps.google.com/maps?q=1,2"));
+        var payment = unmatched.Wallet.Single();
+        Assert.That(payment, Is.EqualTo(result.UnMatched.Single().Wallet.Single()), "Notification, record (with pick) and Slack link all survive");
+        Assert.That(payment.Notification.MapUrl, Is.EqualTo("http://maps.google.com/maps?q=1,2"));
+        Assert.That(payment.Record!.PickedSection, Is.EqualTo("Coffee"));
         Assert.That(unmatched.SuggestedMatch!.OverrideDescription, Is.EqualTo("Pret"));
         Assert.That(unmatched.SuggestedMatch.Source, Is.EqualTo(MatchSources.Slack));
     }
