@@ -16,3 +16,18 @@ It is built on ASP.NET Core 11
 A background service (`AccountProcessor/Slack`, logic in `AccountProcessor.Core/Wallet`) watches Google Wallet payments posted to Slack `#wallet`,
 reacts ✅ to ones the match rules already categorise, and posts the rest to `#wallet-match` with a form to pick a section.
 It only runs when `Slack:BotToken` and `Slack:AppToken` are configured. See `AccountProcessor/Slack/README.md`.
+
+What a pick in Slack does:
+- **Permanent rule** (Once only unticked): written to the model straight away, with `"Source": "Slack"` on the match.
+  "Change…" in Slack deletes the previous rule first, but only if it is Slack-sourced (rules created in the app are never touched).
+  `Source` is optional and omitted from the json when null.
+- **Once only**: kept in Slack only (message metadata on the `#wallet-match` post) - never written to the model from Slack.
+
+Month-end (Categorise tab), Slack is an extra source for `TransactionCategoriser`, via `IWalletPaymentStore`:
+- Bank transactions are paired with Wallet payments (`WalletPairing`): same amount, bank date from the payment day to 3 days after.
+- An unmatched transaction's suggestion comes from a paired payment's Slack pick (section, once only, description), ahead of
+  suggestions from previous transactions. Accepting it with "+" writes the usual rule / match-once on the bank description.
+- Every row carries its paired `WalletPayment`(s) (all candidates if ambiguous), shown as map / Slack links with a tooltip of what happened in Slack.
+- The store is an in-memory cache kept by the background service (`SlackWalletPaymentStore`), so categorising never calls Slack.
+  Without Slack it is `NoWalletPaymentStore` (also what tests pass). Slack keeps 90 days of history on the free plan.
+- Tests and the E2E host set `Slack:Enabled=false` so they never touch real Slack.
