@@ -228,6 +228,10 @@ public class WalletFeedPlannerTests
         Assert.That(WalletFeedPlanner.Plan(Msg(WalletFeedPlanner.ReactionMatched), new HashSet<string>()), Is.EqualTo(FeedAction.Skip));
 
     [Test]
+    public void Message_with_bot_ignored_reaction_is_skipped() =>
+        Assert.That(WalletFeedPlanner.Plan(Msg(WalletFeedPlanner.ReactionIgnored), new HashSet<string>()), Is.EqualTo(FeedAction.Skip));
+
+    [Test]
     public void Message_awaiting_pick_with_post_is_skipped() =>
         Assert.That(WalletFeedPlanner.Plan(Msg(WalletFeedPlanner.ReactionNeedsMatch), new HashSet<string> { "1.0" }), Is.EqualTo(FeedAction.Skip));
 
@@ -277,13 +281,32 @@ public class WalletSlackTests
     }
 
     [Test]
+    public void Ignore_clears_pick_and_survives_round_trip()
+    {
+        var section = new SectionHeader(1, "Coffee", CategoryHeader.Restaurants, null);
+        var picked = Record().WithPick(new WalletPickResult(section, "CO-OP*", "Co-op", OnceOnly: false, RuleAdded: true), DateTimeOffset.UnixEpoch);
+
+        var ignored = picked.WithIgnore(DateTimeOffset.UnixEpoch.AddDays(1));
+        var (_, blocks) = WalletSlackBlocks.IgnoredPost(ignored, permalink: null);
+
+        Assert.That((ignored.IsIgnored, ignored.IsPicked, ignored.IsResolved), Is.EqualTo((true, false, true)));
+        Assert.That((ignored.PickedSection, ignored.MatchOn, ignored.Description, ignored.OnceOnly, ignored.PickedSectionKey), Is.EqualTo(((string?)null, (string?)null, (string?)null, (bool?)null, (string?)null)));
+        Assert.That(WalletMatchRecord.FromJson(SlackNet.JsonData.Parse(ignored.ToJson()).ToString()), Is.EqualTo(ignored));
+        Assert.That(blocks.OfType<ActionsBlock>().SelectMany(a => a.Elements).OfType<Button>().Select(b => b.ActionId),
+            Is.EqualTo(new[] { WalletSlackBlocks.ActionOpenForm }), "Categorise… undoes the ignore");
+
+        var repicked = ignored.WithPick(new WalletPickResult(section, "CO-OP*", null, OnceOnly: true, RuleAdded: false), DateTimeOffset.UnixEpoch);
+        Assert.That((repicked.IsIgnored, repicked.IsPicked), Is.EqualTo((false, true)));
+    }
+
+    [Test]
     public void Button_values_fit_slack_limit()
     {
         var suggestion = new SuggestedMatch(new SectionHeader(0, "Supermarket", CategoryHeader.Supermarkets, null), "CO-OP GROUP FOOD RETAI", true);
         var (_, blocks) = WalletSlackBlocks.UnmatchedPost(Record(), "https://example.slack.com/archives/C123/p1795959000000100", suggestion);
 
         var buttons = blocks.OfType<ActionsBlock>().SelectMany(a => a.Elements).OfType<Button>().ToList();
-        Assert.That(buttons.Select(b => b.ActionId), Is.EqualTo(new[] { WalletSlackBlocks.ActionOpenForm, WalletSlackBlocks.ActionAcceptSuggestion }));
+        Assert.That(buttons.Select(b => b.ActionId), Is.EqualTo(new[] { WalletSlackBlocks.ActionOpenForm, WalletSlackBlocks.ActionAcceptSuggestion, WalletSlackBlocks.ActionIgnore }));
         Assert.That(buttons.Select(b => b.Value.Length), Is.All.LessThan(2000));
 
         var accept = WalletActionContext.FromJson(buttons[1].Value)!;

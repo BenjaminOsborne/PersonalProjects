@@ -33,10 +33,17 @@ public record WalletMatchRecord
     [JsonPropertyName("picked_at")] public long? PickedAtUnix { get; init; }
     /// <summary> True if resolved by an existing model rule (added after the post was made) rather than picked in Slack </summary>
     [JsonPropertyName("auto_matched")] public bool? AutoMatched { get; init; }
+    /// <summary> True if "Ignore" was pressed in Slack (e.g. a work expense card): no category, and never suggested at month end </summary>
+    [JsonPropertyName("ignored")] public bool? Ignored { get; init; }
 
     [JsonIgnore] public DateTimeOffset PaidAt => DateTimeOffset.FromUnixTimeSeconds(PaidAtUnix);
 
     [JsonIgnore] public bool IsPicked => PickedSection != null;
+
+    [JsonIgnore] public bool IsIgnored => Ignored == true;
+
+    /// <summary> Picked or ignored: nothing left to do in Slack </summary>
+    [JsonIgnore] public bool IsResolved => IsPicked || IsIgnored;
 
     /// <summary> Same format as <see cref="WalletSectionOption.KeyFor"/>, to find the picked section. Null if not picked. </summary>
     [JsonIgnore] public string? PickedSectionKey =>
@@ -69,7 +76,23 @@ public record WalletMatchRecord
         MatchOn = pick.MatchOn,
         Description = pick.Description,
         OnceOnly = pick.OnceOnly,
-        PickedAtUnix = pickedAt.ToUnixTimeSeconds()
+        PickedAtUnix = pickedAt.ToUnixTimeSeconds(),
+        AutoMatched = null,
+        Ignored = null
+    };
+
+    /// <summary> Marked as not needing a category (e.g. a work expense card): clears any previous pick </summary>
+    public WalletMatchRecord WithIgnore(DateTimeOffset ignoredAt) => this with
+    {
+        PickedCategory = null,
+        PickedSection = null,
+        PickedSectionMonth = null,
+        MatchOn = null,
+        Description = null,
+        OnceOnly = null,
+        AutoMatched = null,
+        Ignored = true,
+        PickedAtUnix = ignoredAt.ToUnixTimeSeconds()
     };
 
     private static readonly JsonSerializerOptions _json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
@@ -110,6 +133,7 @@ public enum FeedAction
 /// <summary>
 /// Decides what to do with a feed message. State is held entirely in Slack:
 /// - Bot reaction ✅ on the feed message = done
+/// - Bot reaction ⏩ = ignored in Slack (e.g. a work expense card) - also done
 /// - Bot reaction 🔍 = awaiting a pick, provided its post still exists in the match channel. If the post was deleted, the message is processed again.
 /// - A post in the match channel with <see cref="WalletMatchRecord.SourceTs"/> = already posted (guards against a crash between posting and reacting)
 /// </summary>
@@ -117,10 +141,11 @@ public static class WalletFeedPlanner
 {
     public const string ReactionMatched = "white_check_mark";
     public const string ReactionNeedsMatch = "mag";
+    public const string ReactionIgnored = "fast_forward";
 
     public static FeedAction Plan(FeedMessage message, IReadOnlySet<string> postedSourceTs)
     {
-        if (message.BotReactions.Contains(ReactionMatched))
+        if (message.BotReactions.Contains(ReactionMatched) || message.BotReactions.Contains(ReactionIgnored))
         {
             return FeedAction.Skip;
         }

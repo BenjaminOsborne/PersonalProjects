@@ -73,7 +73,7 @@ public class WalletSlackProcessor(
             {
                 state.PostedSourceTs.TryAdd(record.SourceTs, 0);
                 state.SetRecord(record, message.Ts);
-                if (!record.IsPicked)
+                if (!record.IsResolved)
                 {
                     _pendingPosts.Add((message.Ts, record));
                 }
@@ -244,6 +244,25 @@ public class WalletSlackProcessor(
         }
 
         var updated = context.Record.WithPick(result.Success!, DateTimeOffset.UtcNow);
+        await _SaveResolved(context, updated, ct);
+        logger.LogInformation("Slack wallet: {Merchant} picked {Section} (once only: {Once})", updated.Merchant, updated.PickedSection, updated.OnceOnly);
+        return result;
+    }
+
+    /// <summary> "Ignore" (e.g. a work expense card): removes any rule a previous Slack pick added, updates the post, and swaps 🔍 (or ✅) for ⏩ on the feed message </summary>
+    public async Task ApplyIgnoreAsync(WalletActionContext context, CancellationToken ct)
+    {
+        using (var scope = scopeFactory.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<IWalletMatchService>().ApplyIgnore(context.Record.ToNotification(), previous: context.Record);
+        }
+        var updated = context.Record.WithIgnore(DateTimeOffset.UtcNow);
+        await _SaveResolved(context, updated, ct);
+        logger.LogInformation("Slack wallet: {Merchant} £{Amount} ignored", updated.Merchant, updated.Amount);
+    }
+
+    private async Task _SaveResolved(WalletActionContext context, WalletMatchRecord updated, CancellationToken ct)
+    {
         state.SetRecord(updated, context.PostTs); //The pick is made (and any rule written), so suggest it straight away
         try
         {
@@ -254,17 +273,17 @@ public class WalletSlackProcessor(
             //The pick (and any rule) is already applied; don't fail the submission over the cosmetic update
             logger.LogError(ex, "Slack wallet: failed to update post for {Ts}", updated.SourceTs);
         }
-        logger.LogInformation("Slack wallet: {Merchant} picked {Section} (once only: {Once})", updated.Merchant, updated.PickedSection, updated.OnceOnly);
-        return result;
     }
 
-    /// <summary> Replaces the match post with the picked layout + metadata, and swaps 🔍 for ✅ on the feed message </summary>
+    /// <summary> Replaces the match post with the picked / ignored layout + metadata, and sets ✅ (or ⏩ if ignored) on the feed message in place of 🔍 </summary>
     private async Task _UpdatePostAndMarkDone(string? postChannel, string? postTs, WalletMatchRecord updated, CancellationToken ct)
     {
         if (postChannel != null && postTs != null)
         {
             var permalink = await _TryGetPermalink(updated.SourceChannel, updated.SourceTs, ct);
-            var (text, blocks) = WalletSlackBlocks.PickedPost(updated, permalink);
+            var (text, blocks) = updated.IsIgnored
+                ? WalletSlackBlocks.IgnoredPost(updated, permalink)
+                : WalletSlackBlocks.PickedPost(updated, permalink);
             await slack.Chat.Update(new MessageUpdate
             {
                 ChannelId = postChannel,
@@ -274,8 +293,12 @@ public class WalletSlackProcessor(
                 MetadataJson = _ToMetadata(updated)
             }, ct);
         }
+        var (done, replaced) = updated.IsIgnored
+            ? (WalletFeedPlanner.ReactionIgnored, WalletFeedPlanner.ReactionMatched)
+            : (WalletFeedPlanner.ReactionMatched, WalletFeedPlanner.ReactionIgnored);
         await _TryUnreact(updated.SourceChannel, updated.SourceTs, WalletFeedPlanner.ReactionNeedsMatch, ct);
-        await _TryReact(updated.SourceChannel, updated.SourceTs, WalletFeedPlanner.ReactionMatched, ct);
+        await _TryUnreact(updated.SourceChannel, updated.SourceTs, replaced, ct); //"Change…" between picked and ignored
+        await _TryReact(updated.SourceChannel, updated.SourceTs, done, ct);
     }
 
     public ImmutableArray<WalletSectionOption> GetSectionOptions(DateOnly month)

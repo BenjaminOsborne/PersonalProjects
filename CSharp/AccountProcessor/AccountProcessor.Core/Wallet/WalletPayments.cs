@@ -21,6 +21,10 @@ public record WalletPayment(WalletNotification Notification, WalletMatchRecord? 
             {
                 return null;
             }
+            if (record.IsIgnored)
+            {
+                return "Ignored in Slack";
+            }
             if (!record.IsPicked)
             {
                 return "Awaiting a pick in #wallet-match";

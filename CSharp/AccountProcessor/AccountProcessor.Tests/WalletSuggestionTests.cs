@@ -84,6 +84,10 @@ public class WalletPaymentSlackStatusTests
         Assert.That(WalletTestData.Payment(WalletTestData.Notification(10, 6.01m), Posted()).SlackStatus, Is.EqualTo("Awaiting a pick in #wallet-match"));
 
     [Test]
+    public void Ignored() =>
+        Assert.That(WalletTestData.Payment(WalletTestData.Notification(10, 6.01m), Posted().WithIgnore(DateTimeOffset.UnixEpoch)).SlackStatus, Is.EqualTo("Ignored in Slack"));
+
+    [Test]
     public void Once_only_pick_with_description() =>
         Assert.That(WalletTestData.Picked(10, 6.01m, _supermarket, onceOnly: true, description: "Co-op top-up").SlackStatus,
             Is.EqualTo("Picked in Slack: Supermarkets: Supermarket · once only · \"Co-op top-up\""));
@@ -316,6 +320,19 @@ public class WalletPickRuleReplacementTests
         var previous = WalletMatchRecord.For("C123", n).WithPick(first.Success!, DateTimeOffset.UnixEpoch);
 
         service.ApplyPick(n, new WalletPick(Key(service, "Coffee"), null, null, OnceOnly: true), previous);
+
+        Assert.That(store.Model!.MatchesFor("Coffee"), Is.Empty);
+    }
+
+    [Test]
+    public void Ignore_removes_the_previous_slack_rule()
+    {
+        var (service, store) = Create();
+        var n = WalletTestData.Notification(10, 3.50m);
+        var first = service.ApplyPick(n, new WalletPick(Key(service, "Coffee"), "PRET*", null, OnceOnly: false));
+        var previous = WalletMatchRecord.For("C123", n).WithPick(first.Success!, DateTimeOffset.UnixEpoch);
+
+        service.ApplyIgnore(n, previous);
 
         Assert.That(store.Model!.MatchesFor("Coffee"), Is.Empty);
     }

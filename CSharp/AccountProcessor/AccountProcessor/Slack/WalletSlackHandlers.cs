@@ -16,7 +16,7 @@ public class WalletMessageEventHandler(SlackWalletState state) : IEventHandler<M
     }
 }
 
-/// <summary> "Categorise…" / "Change…" open the form; the suggestion button applies a once-only pick directly </summary>
+/// <summary> "Categorise…" / "Change…" open the form; the suggestion button applies a once-only pick directly; "Ignore" marks it as not needing a category </summary>
 public class WalletButtonHandler(
     ISlackApiClient slack,
     WalletSlackProcessor processor,
@@ -24,7 +24,7 @@ public class WalletButtonHandler(
 {
     public async Task Handle(ButtonAction action, BlockActionRequest request)
     {
-        if (action.ActionId is not (WalletSlackBlocks.ActionOpenForm or WalletSlackBlocks.ActionAcceptSuggestion))
+        if (action.ActionId is not (WalletSlackBlocks.ActionOpenForm or WalletSlackBlocks.ActionAcceptSuggestion or WalletSlackBlocks.ActionIgnore))
         {
             return;
         }
@@ -40,6 +40,12 @@ public class WalletButtonHandler(
         {
             var options = processor.GetSectionOptions(context.Record.ToNotification().Month);
             await slack.Views.Open(WalletSlackBlocks.Form(context, options), triggerId: request.TriggerId);
+            return;
+        }
+
+        if (action.ActionId == WalletSlackBlocks.ActionIgnore)
+        {
+            await processor.ApplyIgnoreAsync(context, CancellationToken.None);
             return;
         }
 

@@ -11,6 +11,9 @@ A background service that watches the Google Wallet feed in Slack and lets you c
 3. In `#wallet-match`:
    - **Categorise…** opens a form: *Section* (`Category: Section`, filtered to the payment's month), *Once only*, *Match on*, *Description*.
    - **✓ &lt;Section&gt;** (shown when a previous one-off match suggests a section) records that section once only, in one tap.
+   - **Ignore** is for a payment that doesn't need categorising (e.g. a work expense card): the post shows "⏩ Ignored" and 🔍 becomes ⏩
+     on the `#wallet` message. Nothing is written to the model (a permanent rule a previous Slack pick added is removed), and it isn't suggested
+     at month end. **Categorise…** on the ignored post undoes it. A picked post also has **Ignore**.
    - After saving, the post is updated to show the pick (**Change…** re-opens the form) and 🔍 becomes ✅ on the `#wallet` message. Nothing is deleted.
 4. What a pick does:
    - **Once only unticked** → a permanent match rule is added to the model straight away (validated against the Wallet title), with `"Source": "Slack"`.
@@ -32,7 +35,7 @@ Slack keeps 90 days of history on the free plan, so older months show no Wallet 
 ## State and recovery
 
 All state lives in Slack, so there's no local database:
-- A **bot** ✅ on a `#wallet` message = done. A bot 🔍 = awaiting a pick in `#wallet-match`. Reactions from anyone else are ignored.
+- A **bot** ✅ on a `#wallet` message = done, a bot ⏩ = ignored (also done). A bot 🔍 = awaiting a pick in `#wallet-match`. Reactions from anyone else are ignored.
 - If a `#wallet-match` post is deleted, its `#wallet` message is processed again on the next start-up (✅ if a rule now matches, else a fresh post).
 - Each `#wallet-match` post carries message metadata (`event_type: wallet_match`) with the source message's `ts`, plus the pick once made.
 

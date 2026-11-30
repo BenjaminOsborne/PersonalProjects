@@ -51,6 +51,8 @@ public interface IWalletMatchService
     ImmutableArray<WalletSectionOption> GetSectionOptions(DateOnly month);
     /// <param name="previous"> The record before this pick (e.g. when using "Change…"): a permanent rule it added is replaced </param>
     OneOf<WalletPickResult, WalletPickErrors> ApplyPick(WalletNotification notification, WalletPick pick, WalletMatchRecord? previous = null);
+    /// <summary> "Ignore" (e.g. a work expense card): nothing is written to the model, but a permanent rule a previous pick added from Slack is removed </summary>
+    void ApplyIgnore(WalletNotification notification, WalletMatchRecord? previous);
 }
 
 /// <summary> Runs Wallet payments through the existing categorisation rules. Scoped (like <see cref="ITransactionCategoriser"/>). </summary>
@@ -132,6 +134,9 @@ public class WalletMatchService(ITransactionCategoriser categoriser) : IWalletMa
 
         return new WalletPickResult(section!, matchOn, description, pick.OnceOnly, RuleAdded: !pick.OnceOnly);
     }
+
+    public void ApplyIgnore(WalletNotification notification, WalletMatchRecord? previous) =>
+        _DeletePreviousSlackRule(notification, previous);
 
     /// <summary> Only a permanent rule added from Slack is deleted (never an auto-match's rule, or one created in the app) </summary>
     private void _DeletePreviousSlackRule(WalletNotification notification, WalletMatchRecord? previous)

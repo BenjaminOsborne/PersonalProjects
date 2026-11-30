@@ -36,6 +36,7 @@ public static class WalletSlackBlocks
 
     public const string ActionOpenForm = "wallet_open_form";
     public const string ActionAcceptSuggestion = "wallet_accept_suggestion";
+    public const string ActionIgnore = "wallet_ignore";
 
     public const string BlockSection = "section";
     public const string BlockMatchOn = "match_on";
@@ -78,6 +79,7 @@ public static class WalletSlackBlocks
                 }).ToJson()
             });
         }
+        actions.Add(IgnoreButton(context));
 
         var blocks = new List<Block>
         {
@@ -114,12 +116,38 @@ public static class WalletSlackBlocks
             {
                 Elements =
                 [
-                    new Button { ActionId = ActionOpenForm, Text = Plain("Change…"), Value = new WalletActionContext(record).ToJson() }
+                    new Button { ActionId = ActionOpenForm, Text = Plain("Change…"), Value = new WalletActionContext(record).ToJson() },
+                    IgnoreButton(new WalletActionContext(record))
                 ]
             }
         };
         return ($"✅ {WalletNotificationParser.CleanMerchant(record.Merchant)} £{record.Amount:0.00} → {section}", blocks);
     }
+
+    /// <summary> Post once "Ignore" was pressed (e.g. a work expense card). "Categorise…" re-opens the form. </summary>
+    public static (string Text, List<Block> Blocks) IgnoredPost(WalletMatchRecord record, string? permalink)
+    {
+        var blocks = new List<Block>
+        {
+            new SectionBlock { Text = Mrkdwn($"⏩ *Ignored*\n{Summary(record, permalink)}") },
+            new ContextBlock { Elements = [Mrkdwn("Not categorised (e.g. a work expense card)")] },
+            new ActionsBlock
+            {
+                Elements =
+                [
+                    new Button { ActionId = ActionOpenForm, Text = Plain("Categorise…"), Value = new WalletActionContext(record).ToJson() }
+                ]
+            }
+        };
+        return ($"⏩ {WalletNotificationParser.CleanMerchant(record.Merchant)} £{record.Amount:0.00} ignored", blocks);
+    }
+
+    private static Button IgnoreButton(WalletActionContext context) => new()
+    {
+        ActionId = ActionIgnore,
+        Text = Plain("Ignore"),
+        Value = context.ToJson()
+    };
 
     /// <summary> The "row" form: section, once only, match on, description </summary>
     public static SlackNet.ModalViewDefinition Form(WalletActionContext context, ImmutableArray<WalletSectionOption> options)
