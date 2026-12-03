@@ -1,0 +1,24 @@
+@page "/"
+
+@* Asks the browser to confirm before the tab is closed or reloaded, for as long as this page is shown *@
+<NavigationLock ConfirmExternalNavigation="true" />
+
+<h1>A page with NavigationLock</h1>
+<p>ConfirmExternalNavigation is true here, so closing or reloading the tab asks "Leave site?".</p>
+<p><a href="no-lock">Go to a page with no NavigationLock</a></p>
+
+@* Set once interactive, and different for each render of the page on a new circuit, so a test can wait for it *@
+<p id="interactive" data-render="@_render">@(_render is null ? "Not interactive yet" : "Interactive")</p>
+
+@code {
+    private string? _render;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _render = Guid.NewGuid().ToString("N");
+            StateHasChanged();
+        }
+    }
+}
