@@ -16,6 +16,8 @@ It is built on ASP.NET Core 11
 A background service (`AccountProcessor/Slack`, logic in `AccountProcessor.Core/Wallet`) watches Google Wallet payments posted to Slack `#wallet`,
 reacts ✅ to ones the match rules already categorise, and posts the rest to `#wallet-match` with a form to pick a section.
 It only runs when `Slack:BotToken` and `Slack:AppToken` are configured. See `AccountProcessor/Slack/README.md`.
+Repeat webhook pushes of the same payment (same merchant, amount and card within `Slack:DuplicateWindowMinutes`, default 5, of the previous copy;
+`WalletDuplicates`) get a bot 🔁 and a thread reply instead of a `#wallet-match` post, and are left out of month-end pairing.
 
 What a pick in Slack does:
 - **Permanent rule** (Once only unticked): written to the model straight away, with `"Source": "Slack"` on the match.

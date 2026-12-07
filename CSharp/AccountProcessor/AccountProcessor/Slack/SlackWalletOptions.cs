@@ -1,3 +1,5 @@
+using AccountProcessor.Core.Wallet;
+
 namespace AccountProcessor.Slack;
 
 /// <summary> Bound from the "Slack" config section. Tokens belong in user-secrets / environment variables, never appsettings.json. </summary>
@@ -19,6 +21,11 @@ public class SlackWalletOptions
 
     /// <summary> Channel the bot posts unmatched transactions into </summary>
     public string MatchChannel { get; set; } = "wallet-match";
+
+    /// <summary> A repeat push of the same payment (merchant, amount, card) within this many minutes is a duplicate: no post in the match channel </summary>
+    public double DuplicateWindowMinutes { get; set; } = WalletDuplicates.DefaultWindow.TotalMinutes;
+
+    public TimeSpan DuplicateWindow => TimeSpan.FromMinutes(DuplicateWindowMinutes);
 
     public bool IsConfigured =>
         Enabled && !string.IsNullOrWhiteSpace(BotToken) && !string.IsNullOrWhiteSpace(AppToken);

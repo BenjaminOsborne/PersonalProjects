@@ -8,6 +8,10 @@ A background service that watches the Google Wallet feed in Slack and lets you c
 2. The service runs the payment title through the existing match rules:
    - **Matched** → reacts ✅ on the `#wallet` message. Nothing else.
    - **Not matched** → posts into `#wallet-match` (with a link back to the original) and reacts 🔍 on the `#wallet` message.
+   - **Duplicate** → the phone sometimes pushes the same payment more than once. A message with the same merchant, amount and card as an earlier one,
+     with a payment time within 5 minutes of it, gets 🔁 and a thread reply linking to the original - no post in `#wallet-match`, and it's
+     left out of month-end pairing. The map link is ignored (location can shift between pushes). Repeats collapse into the first push
+     (each compared with the previous copy). Anything that differs, or arrives later, is a new payment.
 3. In `#wallet-match`:
    - **Categorise…** opens a form: *Section* (`Category: Section`, filtered to the payment's month), *Once only*, *Match on*, *Description*.
    - **✓ &lt;Section&gt;** (shown when a previous one-off match suggests a section) records that section once only, in one tap.
@@ -35,7 +39,7 @@ Slack keeps 90 days of history on the free plan, so older months show no Wallet 
 ## State and recovery
 
 All state lives in Slack, so there's no local database:
-- A **bot** ✅ on a `#wallet` message = done, a bot ⏩ = ignored (also done). A bot 🔍 = awaiting a pick in `#wallet-match`. Reactions from anyone else are ignored.
+- A **bot** ✅ on a `#wallet` message = done, a bot ⏩ = ignored (also done), a bot 🔁 = duplicate (also done). A bot 🔍 = awaiting a pick in `#wallet-match`. Reactions from anyone else are ignored.
 - If a `#wallet-match` post is deleted, its `#wallet` message is processed again on the next start-up (✅ if a rule now matches, else a fresh post).
 - Each `#wallet-match` post carries message metadata (`event_type: wallet_match`) with the source message's `ts`, plus the pick once made.
 
@@ -89,7 +93,7 @@ dotnet user-secrets set "Slack:AppToken" "xapp-..."
 Optional settings (defaults shown):
 
 ```json
-"Slack": { "Enabled": true, "FeedChannel": "wallet", "MatchChannel": "wallet-match" }
+"Slack": { "Enabled": true, "FeedChannel": "wallet", "MatchChannel": "wallet-match", "DuplicateWindowMinutes": 5 }
 ```
 
 Without both tokens the service doesn't start (the app logs a notice), so tests and Slack-free runs are unaffected.
@@ -97,7 +101,7 @@ User-secrets are only loaded in the Development environment, which is what `dotn
 
 ## Code
 
-- `AccountProcessor.Core/Wallet` – Slack-independent logic: message parsing, categorisation / pick validation, metadata record, processing plan,
+- `AccountProcessor.Core/Wallet` – Slack-independent logic: message parsing, categorisation / pick validation, metadata record, processing plan, duplicate detection (`WalletDuplicates`),
   pairing with bank transactions (`WalletPairing`, used by `TransactionCategoriser` via `IWalletPaymentStore`).
   Unit tested in `AccountProcessor.Tests/WalletTests.cs` and `WalletSuggestionTests.cs`.
 - `AccountProcessor/Slack` – SlackNet integration: background service, payment cache (`SlackWalletPaymentStore`), Block Kit layouts, event / button / form handlers.
