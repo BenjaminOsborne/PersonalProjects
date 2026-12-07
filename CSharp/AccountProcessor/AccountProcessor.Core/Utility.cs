@@ -92,6 +92,9 @@ public static class StringExtensions
 
 public static class DateExtensions
 {
+    /// <summary> Absolute size of a time delta, e.g. <c>(a - b).DurationAbs()</c> whichever of a / b is later </summary>
+    public static TimeSpan DurationAbs(this TimeSpan delta) => delta.Duration();
+
     public static DateOnly TrimToMonth(this DateOnly date) =>
         new(date.Year, date.Month, 1);
 }

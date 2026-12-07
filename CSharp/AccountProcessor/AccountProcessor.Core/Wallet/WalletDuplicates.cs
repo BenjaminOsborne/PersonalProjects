@@ -11,11 +11,12 @@ public static class WalletDuplicates
 {
     public static readonly TimeSpan DefaultWindow = TimeSpan.FromMinutes(5);
 
-    public static bool IsRepeatOf(WalletNotification later, WalletNotification earlier, TimeSpan window) =>
-        string.Equals(later.Merchant, earlier.Merchant, StringComparison.Ordinal) &&
-        later.Amount == earlier.Amount &&
-        string.Equals(later.Card, earlier.Card, StringComparison.Ordinal) &&
-        (later.PaidAt - earlier.PaidAt).Duration() <= window;
+    /// <summary> Same merchant, amount and card, paid within <paramref name="window"/> of each other (either order) </summary>
+    public static bool IsRepeatOf(WalletNotification a, WalletNotification b, TimeSpan window) =>
+        string.Equals(a.Merchant, b.Merchant, StringComparison.Ordinal) &&
+        a.Amount == b.Amount &&
+        string.Equals(a.Card, b.Card, StringComparison.Ordinal) &&
+        (a.PaidAt - b.PaidAt).DurationAbs() <= window;
 
     /// <summary> Maps each duplicate's <see cref="WalletNotification.SourceTs"/> to the ts of the first payment it repeats </summary>
     public static IReadOnlyDictionary<string, string> FindOriginals(IEnumerable<WalletNotification> payments, TimeSpan window)
