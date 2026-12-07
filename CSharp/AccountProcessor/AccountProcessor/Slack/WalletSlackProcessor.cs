@@ -248,13 +248,19 @@ public class WalletSlackProcessor(
         await _TryReact(state.FeedChannelId, message.Ts, WalletFeedPlanner.ReactionDuplicate, ct);
         logger.LogInformation("Slack wallet: {Merchant} £{Amount} ({Ts}) is a duplicate of {OriginalTs}", notification.Merchant, notification.Amount, message.Ts, originalTs);
 
+        await _TryMarkRepeatPost(message.Ts, originalTs, ct);
+    }
+
+    /// <summary> Thread reply on a duplicate feed message linking to the original. Cosmetic, so a failure is only logged. </summary>
+    private async Task _TryMarkRepeatPost(string ts, string originalTs, CancellationToken ct)
+    {
         var original = await _TryGetPermalink(state.FeedChannelId, originalTs, ct);
         try
         {
             await slack.Chat.PostMessage(new Message
             {
                 Channel = state.FeedChannelId,
-                ThreadTs = message.Ts,
+                ThreadTs = ts,
                 Text = original != null
                     ? $":repeat: Duplicate of <{original}|this payment> - skipped"
                     : ":repeat: Duplicate of an earlier payment - skipped",
@@ -264,7 +270,7 @@ public class WalletSlackProcessor(
         }
         catch (SlackException ex)
         {
-            logger.LogWarning("Slack wallet: could not reply to duplicate {Ts}: {Error}", message.Ts, ex.Message);
+            logger.LogWarning("Slack wallet: could not reply to duplicate {Ts}: {Error}", ts, ex.Message);
         }
     }
 
