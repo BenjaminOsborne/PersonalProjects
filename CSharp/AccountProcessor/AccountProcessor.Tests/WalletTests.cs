@@ -240,6 +240,10 @@ public class WalletFeedPlannerTests
         Assert.That(WalletFeedPlanner.Plan(Msg(WalletFeedPlanner.ReactionNeedsMatch), new HashSet<string>()), Is.EqualTo(FeedAction.Process));
 
     [Test]
+    public void Message_with_bot_duplicate_reaction_is_skipped() =>
+        Assert.That(WalletFeedPlanner.Plan(Msg(WalletFeedPlanner.ReactionDuplicate), new HashSet<string>()), Is.EqualTo(FeedAction.Skip));
+
+    [Test]
     public void Already_posted_but_not_reacted_only_gets_reaction() =>
         Assert.That(WalletFeedPlanner.Plan(Msg("thumbsup"), new HashSet<string> { "1.0" }), Is.EqualTo(FeedAction.MarkNeedsMatch));
 }
@@ -341,4 +345,49 @@ public class WalletSlackTests
         };
         Assert.That(WalletSlackBlocks.ReadForm(state), Is.EqualTo(new WalletPick(options[0].Value, "CO-OP*", null, OnceOnly: true)));
     }
+}
+
+public class WalletDuplicatesTests
+{
+    private static readonly DateTimeOffset _at = new(2026, 11, 29, 11, 47, 0, TimeSpan.Zero);
+    private static readonly TimeSpan _window = WalletDuplicates.DefaultWindow;
+
+    private static WalletNotification N(string ts, double minutes = 0, string merchant = "CO-OP GROUP FOOD RETAI", decimal amount = 6.01m,
+        string? card = "Coop Debit Card", string? mapUrl = "http://maps.google.com/maps?q=1,2") =>
+        new(ts, merchant, amount, card, mapUrl, _at.AddMinutes(minutes));
+
+    [Test]
+    public void Identical_push_within_window_is_a_duplicate_of_the_first() =>
+        Assert.That(WalletDuplicates.FindOriginalOf(N("2.0", minutes: 1), [N("1.0")], _window), Is.EqualTo("1.0"));
+
+    [Test]
+    public void Map_link_is_ignored() =>
+        Assert.That(WalletDuplicates.FindOriginalOf(N("2.0", mapUrl: "http://maps.google.com/maps?q=3,4"), [N("1.0")], _window), Is.EqualTo("1.0"));
+
+    [Test]
+    public void Push_after_the_window_is_a_new_payment() =>
+        Assert.That(WalletDuplicates.FindOriginalOf(N("2.0", minutes: 6), [N("1.0")], _window), Is.Null);
+
+    [TestCase("OTHER MERCHANT", 6.01, "Coop Debit Card")]
+    [TestCase("CO-OP GROUP FOOD RETAI", 6.02, "Coop Debit Card")]
+    [TestCase("CO-OP GROUP FOOD RETAI", 6.01, "Other Card")]
+    public void Any_change_in_content_is_a_new_payment(string merchant, decimal amount, string card) =>
+        Assert.That(WalletDuplicates.FindOriginalOf(N("2.0", merchant: merchant, amount: amount, card: card), [N("1.0")], _window), Is.Null);
+
+    [Test]
+    public void Earliest_message_is_the_original_whatever_the_order_seen() =>
+        Assert.That(WalletDuplicates.FindOriginalOf(N("1.0"), [N("2.0", minutes: 1)], _window), Is.Null);
+
+    [Test]
+    public void Repeated_pushes_collapse_into_the_first_even_beyond_the_window()
+    {
+        //Each within 4 minutes of the previous: all repeats of the first
+        var originals = WalletDuplicates.FindOriginals([N("1.0"), N("2.0", minutes: 4), N("3.0", minutes: 8), N("4.0", minutes: 20)], _window);
+
+        Assert.That(originals, Is.EquivalentTo(new Dictionary<string, string> { ["2.0"] = "1.0", ["3.0"] = "1.0" }));
+    }
+
+    [Test]
+    public void Orders_by_slack_ts_numerically() =>
+        Assert.That(WalletDuplicates.FindOriginals([N("10.0"), N("9.0")], _window), Is.EquivalentTo(new Dictionary<string, string> { ["10.0"] = "9.0" }));
 }

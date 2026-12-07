@@ -134,6 +134,7 @@ public enum FeedAction
 /// Decides what to do with a feed message. State is held entirely in Slack:
 /// - Bot reaction ✅ on the feed message = done
 /// - Bot reaction ⏩ = ignored in Slack (e.g. a work expense card) - also done
+/// - Bot reaction 🔁 = a repeat push of an earlier payment (see <see cref="WalletDuplicates"/>) - also done
 /// - Bot reaction 🔍 = awaiting a pick, provided its post still exists in the match channel. If the post was deleted, the message is processed again.
 /// - A post in the match channel with <see cref="WalletMatchRecord.SourceTs"/> = already posted (guards against a crash between posting and reacting)
 /// </summary>
@@ -142,10 +143,11 @@ public static class WalletFeedPlanner
     public const string ReactionMatched = "white_check_mark";
     public const string ReactionNeedsMatch = "mag";
     public const string ReactionIgnored = "fast_forward";
+    public const string ReactionDuplicate = "repeat";
 
     public static FeedAction Plan(FeedMessage message, IReadOnlySet<string> postedSourceTs)
     {
-        if (message.BotReactions.Contains(ReactionMatched) || message.BotReactions.Contains(ReactionIgnored))
+        if (message.BotReactions.Contains(ReactionMatched) || message.BotReactions.Contains(ReactionIgnored) || message.BotReactions.Contains(ReactionDuplicate))
         {
             return FeedAction.Skip;
         }

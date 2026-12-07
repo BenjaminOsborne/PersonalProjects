@@ -390,6 +390,26 @@ public class SlackWalletPaymentStoreTests
     }
 
     [Test]
+    public void Leaves_out_duplicate_pushes_unless_they_have_their_own_post()
+    {
+        var state = new SlackWalletState();
+        state.SetResolved("CFEED", "CMATCH", "UBOT", "https://team.slack.com/");
+        var original = new WalletNotification("1795960000.000100", "PRET A MANGER", 3.50m, "Coop Debit Card", null, new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero));
+        var duplicate = original with { SourceTs = "1795960060.000100", PaidAt = original.PaidAt.AddMinutes(1) };
+        var oldDuplicateWithPost = original with { SourceTs = "1795960120.000100", PaidAt = original.PaidAt.AddMinutes(2) };
+        var later = original with { SourceTs = "1795961000.000100", PaidAt = original.PaidAt.AddMinutes(30) };
+        foreach (var n in new[] { original, duplicate, oldDuplicateWithPost, later })
+        {
+            state.FeedPayments[n.SourceTs] = n;
+        }
+        state.SetRecord(WalletMatchRecord.For("CFEED", oldDuplicateWithPost), postTs: "1795960200.000200");
+
+        var payments = new SlackWalletPaymentStore(state).GetPayments().Select(p => p.Notification.SourceTs);
+
+        Assert.That(payments, Is.EquivalentTo(new[] { original.SourceTs, oldDuplicateWithPost.SourceTs, later.SourceTs }));
+    }
+
+    [Test]
     public void Updating_a_record_keeps_its_post_ts()
     {
         var state = new SlackWalletState();

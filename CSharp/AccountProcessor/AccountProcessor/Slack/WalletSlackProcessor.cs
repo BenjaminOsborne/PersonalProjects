@@ -57,6 +57,7 @@ public class SlackWalletState
 public class WalletSlackProcessor(
     ISlackApiClient slack,
     SlackWalletState state,
+    SlackWalletOptions options,
     IServiceScopeFactory scopeFactory,
     ILogger<WalletSlackProcessor> logger)
 {
@@ -188,6 +189,12 @@ public class WalletSlackProcessor(
         }
         var notification = parsed.Result!;
 
+        if (WalletDuplicates.FindOriginalOf(notification, state.FeedPayments.Values, options.DuplicateWindow) is { } originalTs)
+        {
+            await _MarkDuplicate(message, notification, originalTs, ct);
+            return true;
+        }
+
         using var scope = scopeFactory.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<IWalletMatchService>();
         if (!service.CanCategorise())
@@ -228,6 +235,37 @@ public class WalletSlackProcessor(
                 break;
         }
         return true;
+    }
+
+    /// <summary> A repeat push of an earlier payment: 🔁 (in place of any 🔍) and a thread reply linking to the original. No match-channel post. </summary>
+    private async Task _MarkDuplicate(FeedMessage message, WalletNotification notification, string originalTs, CancellationToken ct)
+    {
+        if (message.BotReactions.Contains(WalletFeedPlanner.ReactionNeedsMatch))
+        {
+            await _TryUnreact(state.FeedChannelId, message.Ts, WalletFeedPlanner.ReactionNeedsMatch, ct); //Re-processed after its post was deleted
+        }
+        //React first: the reaction is the state. A crash before the reply only loses the (cosmetic) reply.
+        await _TryReact(state.FeedChannelId, message.Ts, WalletFeedPlanner.ReactionDuplicate, ct);
+        logger.LogInformation("Slack wallet: {Merchant} £{Amount} ({Ts}) is a duplicate of {OriginalTs}", notification.Merchant, notification.Amount, message.Ts, originalTs);
+
+        var original = await _TryGetPermalink(state.FeedChannelId, originalTs, ct);
+        try
+        {
+            await slack.Chat.PostMessage(new Message
+            {
+                Channel = state.FeedChannelId,
+                ThreadTs = message.Ts,
+                Text = original != null
+                    ? $":repeat: Duplicate of <{original}|this payment> - skipped"
+                    : ":repeat: Duplicate of an earlier payment - skipped",
+                UnfurlLinks = false,
+                UnfurlMedia = false
+            }, ct);
+        }
+        catch (SlackException ex)
+        {
+            logger.LogWarning("Slack wallet: could not reply to duplicate {Ts}: {Error}", message.Ts, ex.Message);
+        }
     }
 
     /// <summary> Validates and applies a pick; on success updates the match post and swaps 🔍 for ✅ on the feed message </summary>
