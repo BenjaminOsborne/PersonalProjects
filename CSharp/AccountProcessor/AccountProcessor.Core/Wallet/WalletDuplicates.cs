@@ -16,7 +16,7 @@ public static class WalletDuplicates
         string.Equals(a.Merchant, b.Merchant, StringComparison.Ordinal) &&
         a.Amount == b.Amount &&
         string.Equals(a.Card, b.Card, StringComparison.Ordinal) &&
-        (a.PaidAt - b.PaidAt).DurationAbs() <= window;
+        (a.PaidAt - b.PaidAt).Duration() <= window; //Duration() is the absolute value, so either order
 
     /// <summary> Maps each duplicate's <see cref="WalletNotification.SourceTs"/> to the ts of the first payment it repeats </summary>
     public static IReadOnlyDictionary<string, string> FindOriginals(IEnumerable<WalletNotification> payments, TimeSpan window)
