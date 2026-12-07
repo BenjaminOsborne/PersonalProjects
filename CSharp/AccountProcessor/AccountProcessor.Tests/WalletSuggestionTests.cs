@@ -410,6 +410,29 @@ public class SlackWalletPaymentStoreTests
     }
 
     [Test]
+    public void Pending_posts_are_those_with_a_post_and_no_pick_oldest_first()
+    {
+        var state = new SlackWalletState();
+        var section = new SectionHeader(1, "Coffee", CategoryHeader.Restaurants, WalletTestData.Nov);
+        var pendingLater = WalletMatchRecord.For("CFEED", WalletTestData.Notification(10, 1m));
+        var pendingEarlier = WalletMatchRecord.For("CFEED", WalletTestData.Notification(10, 2m));
+        var picked = WalletMatchRecord.For("CFEED", WalletTestData.Notification(10, 3m))
+            .WithPick(new WalletPickResult(section, "PRET*", null, OnceOnly: true, RuleAdded: false), DateTimeOffset.UnixEpoch);
+        var ignored = WalletMatchRecord.For("CFEED", WalletTestData.Notification(10, 4m)).WithIgnore(DateTimeOffset.UnixEpoch);
+        var noPost = WalletMatchRecord.For("CFEED", WalletTestData.Notification(10, 5m));
+        state.SetRecord(pendingLater, postTs: "1795960010.000100");
+        state.SetRecord(pendingEarlier, postTs: "1795960009.000100");
+        state.SetRecord(picked, postTs: "1795960011.000100");
+        state.SetRecord(ignored, postTs: "1795960012.000100");
+        state.SetRecord(noPost, postTs: null);
+
+        var pending = state.PendingPosts();
+
+        Assert.That(pending.Select(p => p.Record.SourceTs), Is.EqualTo(new[] { pendingEarlier.SourceTs, pendingLater.SourceTs }));
+        Assert.That(pending.Select(p => p.PostTs), Is.EqualTo(new[] { "1795960009.000100", "1795960010.000100" }));
+    }
+
+    [Test]
     public void Updating_a_record_keeps_its_post_ts()
     {
         var state = new SlackWalletState();

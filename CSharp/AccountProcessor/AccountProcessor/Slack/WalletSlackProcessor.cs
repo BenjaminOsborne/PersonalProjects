@@ -33,6 +33,14 @@ public class SlackWalletState
     public void SetRecord(WalletMatchRecord record, string? postTs) =>
         MatchRecords.AddOrUpdate(record.SourceTs, (record, postTs), (_, existing) => (record, postTs ?? existing.PostTs));
 
+    /// <summary> Match-channel posts still awaiting a pick (not picked, auto-matched or ignored), oldest first </summary>
+    public IReadOnlyList<(string PostTs, WalletMatchRecord Record)> PendingPosts() =>
+        MatchRecords.Values
+            .Where(r => r.PostTs != null && !r.Record.IsResolved)
+            .Select(r => (r.PostTs!, r.Record))
+            .OrderBy(r => r.Item1, SlackTsComparer.Instance)
+            .ToList();
+
     public string? PermalinkFor(string channelId, string? ts) =>
         WorkspaceUrl.IsNullOrEmpty() || channelId.IsNullOrEmpty() || ts.IsNullOrEmpty()
             ? null
@@ -61,23 +69,18 @@ public class WalletSlackProcessor(
     IServiceScopeFactory scopeFactory,
     ILogger<WalletSlackProcessor> logger)
 {
-    /// <summary> Posts still awaiting a pick, found by <see cref="LoadPostedAsync"/> (post ts, record) </summary>
-    private readonly List<(string PostTs, WalletMatchRecord Record)> _pendingPosts = new();
+    /// <summary> One re-check at a time (start-up, or after each pick that adds a rule) </summary>
+    private readonly SemaphoreSlim _recheckLock = new(1, 1);
 
     /// <summary> Reads all visible match-channel posts to find which feed messages already have one </summary>
     public async Task LoadPostedAsync(CancellationToken ct)
     {
-        _pendingPosts.Clear();
         await foreach (var message in _ReadHistory(state.MatchChannelId, ct))
         {
             if (_ReadRecord(message) is { } record)
             {
                 state.PostedSourceTs.TryAdd(record.SourceTs, 0);
                 state.SetRecord(record, message.Ts);
-                if (!record.IsResolved)
-                {
-                    _pendingPosts.Add((message.Ts, record));
-                }
             }
         }
         logger.LogInformation("Slack wallet: found {Count} existing posts in match channel", state.PostedSourceTs.Count);
@@ -111,13 +114,29 @@ public class WalletSlackProcessor(
     }
 
     /// <summary>
-    /// Re-runs pending posts (no pick yet) through the current rules. Any that now match - e.g. a rule added in the app since,
+    /// Re-runs pending posts (no pick yet) through the current rules. Any that now match - e.g. a rule added in the app or by a pick in Slack since,
     /// or a parsing fix - are updated to show the match, and 🔍 becomes ✅ on the feed message.
+    /// Runs after the start-up catch-up, and after each Slack pick that adds a permanent rule.
     /// </summary>
-    public async Task RecheckPendingAsync(CancellationToken ct)
+    /// <param name="reason"> For logging, e.g. "start-up" </param>
+    public async Task RecheckPendingAsync(string reason, CancellationToken ct)
     {
+        await _recheckLock.WaitAsync(ct);
+        try
+        {
+            await _RecheckPendingAsync(reason, ct);
+        }
+        finally
+        {
+            _recheckLock.Release();
+        }
+    }
+
+    private async Task _RecheckPendingAsync(string reason, CancellationToken ct)
+    {
+        var pending = state.PendingPosts();
         var resolved = 0;
-        foreach (var (postTs, record) in _pendingPosts)
+        foreach (var (postTs, record) in pending)
         {
             WalletEvaluation evaluation;
             using (var scope = scopeFactory.CreateScope())
@@ -133,6 +152,10 @@ public class WalletSlackProcessor(
             {
                 continue;
             }
+            if (state.MatchRecords.TryGetValue(record.SourceTs, out var latest) && latest.Record.IsResolved)
+            {
+                continue; //Picked or ignored in Slack while this re-check was running
+            }
 
             var updated = record.WithAutoMatch(matched.Section, matched.Match, DateTimeOffset.UtcNow);
             try
@@ -142,15 +165,14 @@ public class WalletSlackProcessor(
             }
             catch (SlackException ex)
             {
-                //Stays pending; retried on the next start-up
+                //Stays pending; retried by the next re-check
                 logger.LogError(ex, "Slack wallet: failed to update pending post {PostTs}", postTs);
                 continue;
             }
             resolved++;
             logger.LogInformation("Slack wallet: pending {Merchant} £{Amount} now matches {Section}", updated.Merchant, updated.Amount, matched.Section.Name);
         }
-        logger.LogInformation("Slack wallet: re-checked {Total} pending posts, {Resolved} now match a rule", _pendingPosts.Count, resolved);
-        _pendingPosts.Clear();
+        logger.LogInformation("Slack wallet: re-checked {Total} pending posts ({Reason}), {Resolved} now match a rule", pending.Count, reason, resolved);
     }
 
     public async Task ProcessLiveAsync(MessageEvent message, CancellationToken ct)
@@ -290,6 +312,10 @@ public class WalletSlackProcessor(
         var updated = context.Record.WithPick(result.Success!, DateTimeOffset.UtcNow);
         await _SaveResolved(context, updated, ct);
         logger.LogInformation("Slack wallet: {Merchant} picked {Section} (once only: {Once})", updated.Merchant, updated.PickedSection, updated.OnceOnly);
+        if (result.Success!.RuleAdded)
+        {
+            _RecheckPendingInBackground($"rule added for {updated.Merchant}");
+        }
         return result;
     }
 
@@ -304,6 +330,20 @@ public class WalletSlackProcessor(
         await _SaveResolved(context, updated, ct);
         logger.LogInformation("Slack wallet: {Merchant} £{Amount} ignored", updated.Merchant, updated.Amount);
     }
+
+    /// <summary> Other pending posts may match the new rule. Not awaited, so the Slack button / form responds straight away. </summary>
+    private void _RecheckPendingInBackground(string reason) =>
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await RecheckPendingAsync(reason, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Slack wallet: re-check of pending posts failed ({Reason})", reason);
+            }
+        });
 
     private async Task _SaveResolved(WalletActionContext context, WalletMatchRecord updated, CancellationToken ct)
     {
