@@ -71,7 +71,7 @@ public class WalletSlackBackgroundService(
 
         await processor.LoadPostedAsync(ct);
         await processor.CatchUpAsync(ct);
-        await processor.RecheckPendingAsync(ct);
+        await processor.RecheckPendingAsync("start-up", ct);
     }
 
     private async Task<string> _FindChannelId(string name, CancellationToken ct)

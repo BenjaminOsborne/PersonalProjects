@@ -23,6 +23,8 @@ What a pick in Slack does:
 - **Permanent rule** (Once only unticked): written to the model straight away, with `"Source": "Slack"` on the match.
   "Change…" in Slack deletes the previous rule first, but only if it is Slack-sourced (rules created in the app are never touched).
   `Source` is optional and omitted from the json when null.
+  Then every other `#wallet-match` post awaiting a pick is re-checked against the rules (`RecheckPendingAsync`, also run at start-up),
+  and ones that now match are marked "Matched by existing rule".
 - **Once only**: kept in Slack only (message metadata on the `#wallet-match` post) - never written to the model from Slack.
 - **Ignore** (e.g. a work expense card): recorded in Slack only (`ignored` in the metadata), ⏩ on the `#wallet` message. Removes a previous
   Slack-sourced rule like "Change…" does; never offered as a suggestion at month end.
