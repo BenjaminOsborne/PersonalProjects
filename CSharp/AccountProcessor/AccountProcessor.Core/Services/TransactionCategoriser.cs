@@ -261,6 +261,22 @@ public record Transaction(DateOnly Date, string Description, decimal Amount)
 
 public record SectionUsage(SectionHeader Header, DateTime? LastUsed);
 
+/// <summary> The "recently used" sections shown above the full list in section pickers (the app and the Slack form) </summary>
+public static class RecentSections
+{
+    public const int DefaultLimit = 4;
+
+    /// <summary> Most recently used first; sections never used are left out </summary>
+    public static ImmutableArray<T> Top<T>(IEnumerable<T> sections, Func<T, DateTime?> getLastUsed, int limit = DefaultLimit) =>
+        sections
+            .Select(s => (Section: s, LastUsed: getLastUsed(s)))
+            .Where(x => x.LastUsed.HasValue)
+            .OrderByDescending(x => x.LastUsed!.Value)
+            .Take(limit)
+            .Select(x => x.Section)
+            .ToImmutableArray();
+}
+
 public record SelectorData(bool IsModelLoaded, ImmutableArray<CategoryHeader>? Categories, ImmutableArray<SectionUsage>? Sections);
 
 public record SuggestedMatch(SectionHeader SuggestedSection, string SuggestedPattern, bool SuggestedMatchOnce)

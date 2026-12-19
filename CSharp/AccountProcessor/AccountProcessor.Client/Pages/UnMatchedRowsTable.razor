@@ -110,7 +110,7 @@
         ImmutableArray<TransactionRowUnMatched> UnMatchedRows,
         ImmutableArray<string> Categories)
     {
-        public ImmutableArray<SectionSelectorRow> TopSuggestions { get; } = AllSections.GetTopSuggestions(limit: 4);
+        public ImmutableArray<SectionSelectorRow> TopSuggestions { get; } = AllSections.GetTopSuggestions();
     }
 
     [Parameter]

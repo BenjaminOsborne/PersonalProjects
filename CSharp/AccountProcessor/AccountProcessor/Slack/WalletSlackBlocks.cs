@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using AccountProcessor.Core;
-using SuggestedMatch = AccountProcessor.Core.Services.SuggestedMatch;
+using AccountProcessor.Core.Services;
 using Block = SlackNet.Blocks.Block;
 using AccountProcessor.Core.Wallet;
 using SlackNet.Blocks;
@@ -43,6 +43,7 @@ public static class WalletSlackBlocks
     public const string BlockDescription = "description";
     public const string BlockOnceOnly = "once_only";
     private const string OnceOnlyValue = "once";
+    private const string RecentValuePrefix = "recent:";
 
     public static string BlockIdFor(WalletPickField field) => field switch
     {
@@ -155,16 +156,7 @@ public static class WalletSlackBlocks
         var record = context.Record;
         var initialSection = context.SectionValue ?? record.PickedSectionKey;
 
-        var slackOptions = options
-            .Select(o => new Option { Text = Plain(Truncate(o.Label, 75)), Value = o.Value })
-            .ToList();
-        var select = new StaticSelectMenu
-        {
-            ActionId = BlockSection,
-            Placeholder = Plain("Category: Section"),
-            Options = slackOptions,
-            InitialOption = slackOptions.FirstOrDefault(o => o.Value == initialSection)
-        };
+        var select = SectionSelect(options, initialSection);
 
         var onceOption = new Option { Text = Plain("Once only"), Value = OnceOnlyValue, Description = Plain("Don't add a rule; just categorise this payment at month end") };
         var onceInitially = context.SectionValue != null || record.OnceOnly == true; //Suggestions come from previous one-off matches
@@ -206,6 +198,46 @@ public static class WalletSlackBlocks
         };
     }
 
+    /// <summary>
+    /// Like the app: the most recently used sections in a group at the top, then every section.
+    /// A recent section appears in both groups, so its copy at the top gets a prefixed value (stripped again by <see cref="ReadForm"/>).
+    /// </summary>
+    private static StaticSelectMenu SectionSelect(ImmutableArray<WalletSectionOption> options, string? initialValue)
+    {
+        Option ToOption(WalletSectionOption o, string value) => new() { Text = Plain(Truncate(o.Label, 75)), Value = value };
+
+        var recent = RecentSections.Top(options, o => o.LastUsed)
+            .Select(o => ToOption(o, RecentValuePrefix + o.Value))
+            .ToList();
+        var all = options
+            .Take(WalletMatchService.MaxOptions - recent.Count) //Stay within Slack's 100 options, counting both groups
+            .Select(o => ToOption(o, o.Value))
+            .ToList();
+
+        var select = new StaticSelectMenu
+        {
+            ActionId = BlockSection,
+            Placeholder = Plain("Category: Section"),
+            InitialOption = all.FirstOrDefault(o => o.Value == initialValue)
+        };
+        if (recent.Count == 0)
+        {
+            select.Options = all;
+        }
+        else
+        {
+            select.OptionGroups =
+            [
+                new OptionGroup { Label = Plain("Recently used"), Options = recent },
+                new OptionGroup { Label = Plain("All sections"), Options = all }
+            ];
+        }
+        return select;
+    }
+
+    private static string? FromOptionValue(string? value) =>
+        value != null && value.StartsWith(RecentValuePrefix, StringComparison.Ordinal) ? value[RecentValuePrefix.Length..] : value;
+
     public static WalletPick ReadForm(SlackNet.ViewState? state)
     {
         var values = state?.Values ?? new();
@@ -213,7 +245,7 @@ public static class WalletSlackBlocks
             values.TryGetValue(block, out var actions) && actions.TryGetValue(block, out var value) ? value as T : null;
 
         return new WalletPick(
-            SectionValue: Get<StaticSelectValue>(BlockSection)?.SelectedOption?.Value,
+            SectionValue: FromOptionValue(Get<StaticSelectValue>(BlockSection)?.SelectedOption?.Value),
             MatchOn: Get<PlainTextInputValue>(BlockMatchOn)?.Value,
             Description: Get<PlainTextInputValue>(BlockDescription)?.Value,
             OnceOnly: Get<CheckboxGroupValue>(BlockOnceOnly)?.SelectedOptions?.Any(o => o.Value == OnceOnlyValue) == true);

@@ -327,5 +327,14 @@ public class TransactionCategoriserTests
         Assert.That(data.Sections!.Value[1].LastUsed, Is.Null);
     }
 
+    [Test]
+    public void RecentSections_are_most_recent_first_and_exclude_never_used()
+    {
+        var used = Enumerable.Range(1, 6).Select(day => ($"S{day}", (DateTime?)new DateTime(2026, 1, day))).ToList();
+        used.Insert(2, ("Never", null));
+
+        Assert.That(RecentSections.Top(used, x => x.Item2).Select(x => x.Item1), Is.EqualTo(new[] { "S6", "S5", "S4", "S3" }));
+    }
+
     #endregion
 }

@@ -166,6 +166,20 @@ public class WalletMatchServiceTests
     }
 
     [Test]
+    public void Section_options_carry_when_each_section_was_last_used()
+    {
+        var used = new DateTime(2026, 6, 1);
+        var model = Model(
+            Category(CategoryHeader.Restaurants,
+                Section(CategoryHeader.Restaurants, 0, "Coffee", null, Pattern("PRET*", createdAt: used)),
+                Section(CategoryHeader.Restaurants, 1, "Lunch")));
+        var (service, _) = Create(model);
+
+        Assert.That(service.GetSectionOptions(_nov).Select(o => (o.Section.Name, o.LastUsed)),
+            Is.EqualTo(new[] { ("Coffee", (DateTime?)used), ("Lunch", null) }));
+    }
+
+    [Test]
     public void ApplyPick_rule_writes_match_to_model()
     {
         var (service, store) = Create(TestModel());
@@ -344,6 +358,76 @@ public class WalletSlackTests
             }
         };
         Assert.That(WalletSlackBlocks.ReadForm(state), Is.EqualTo(new WalletPick(options[0].Value, "CO-OP*", null, OnceOnly: true)));
+    }
+}
+
+public class WalletSlackFormSectionTests
+{
+    private static WalletSectionOption SectionOption(string name, int day)
+    {
+        var section = new SectionHeader(0, name, CategoryHeader.Restaurants, null);
+        return new WalletSectionOption(WalletSectionOption.KeyFor(section), WalletSectionOption.LabelFor(section), section,
+            day == 0 ? null : new DateTime(2026, 11, day));
+    }
+
+    private static StaticSelectMenu SectionSelect(ImmutableArray<WalletSectionOption> options, string? sectionValue = null)
+    {
+        var record = WalletMatchRecord.For("C123",
+            new WalletNotification("1795959000.000100", "CO-OP GROUP FOOD RETAI", 6.01m, "Coop Debit Card", null, new DateTimeOffset(2026, 11, 29, 11, 47, 12, TimeSpan.Zero)));
+        var form = WalletSlackBlocks.Form(new WalletActionContext(record, SectionValue: sectionValue), options);
+        return (StaticSelectMenu)form.Blocks.OfType<InputBlock>().Single(b => b.BlockId == WalletSlackBlocks.BlockSection).Element;
+    }
+
+    private static string? ReadSection(string value) =>
+        WalletSlackBlocks.ReadForm(new SlackNet.ViewState
+        {
+            Values = new()
+            {
+                [WalletSlackBlocks.BlockSection] = new() { [WalletSlackBlocks.BlockSection] = new StaticSelectValue { SelectedOption = new Option { Value = value } } }
+            }
+        }).SectionValue;
+
+    [Test]
+    public void Recently_used_sections_are_grouped_above_all_sections()
+    {
+        var options = new[]
+        {
+            SectionOption("Coffee", 3), SectionOption("Lunch", 0), SectionOption("Dinner", 9), SectionOption("Takeaway", 1),
+            SectionOption("Pub", 5), SectionOption("Brunch", 7)
+        }.ToImmutableArray();
+
+        var select = SectionSelect(options, sectionValue: options[0].Value);
+
+        Assert.That(select.Options, Is.Null.Or.Empty, "Slack allows options or option_groups, not both");
+        Assert.That(select.OptionGroups.Select(g => g.Label.Text), Is.EqualTo(new[] { "Recently used", "All sections" }));
+        Assert.That(select.OptionGroups[0].Options.Select(o => o.Text.Text),
+            Is.EqualTo(new[] { "Restaurants: Dinner", "Restaurants: Brunch", "Restaurants: Pub", "Restaurants: Coffee" }));
+        Assert.That(select.OptionGroups[1].Options.Select(o => o.Value), Is.EqualTo(options.Select(o => o.Value)), "All sections, in model order");
+
+        var allValues = select.OptionGroups.SelectMany(g => g.Options).Select(o => o.Value).ToList();
+        Assert.That(allValues, Is.Unique, "A recent section's copy at the top has its own value");
+        Assert.That(select.InitialOption, Is.SameAs(select.OptionGroups[1].Options[0]), "Initial option is one of the menu's options");
+
+        var dinner = options.Single(o => o.Section.Name == "Dinner").Value;
+        Assert.That(select.OptionGroups.Select(g => ReadSection(g.Options.Single(o => o.Text.Text == "Restaurants: Dinner").Value)),
+            Is.EqualTo(new[] { dinner, dinner }), "Either copy reads back as the same section");
+    }
+
+    [Test]
+    public void No_group_when_no_section_has_been_used()
+    {
+        var select = SectionSelect([SectionOption("Coffee", 0), SectionOption("Lunch", 0)]);
+
+        Assert.That(select.OptionGroups, Is.Null.Or.Empty);
+        Assert.That(select.Options.Select(o => o.Text.Text), Is.EqualTo(new[] { "Restaurants: Coffee", "Restaurants: Lunch" }));
+    }
+
+    [Test]
+    public void Both_groups_together_stay_within_slack_option_limit()
+    {
+        var options = Enumerable.Range(1, 120).Select(i => SectionOption($"S{i}", i % 28 + 1)).ToImmutableArray();
+
+        Assert.That(SectionSelect(options).OptionGroups.Sum(g => g.Options.Count), Is.EqualTo(WalletMatchService.MaxOptions));
     }
 }
 

@@ -83,7 +83,7 @@ public partial class DragAndDropTransactions
         ImmutableArray<SectionSelectorRow> AllSections
         )
     {
-        public ImmutableArray<SectionSelectorRow> TopSuggestions { get; } = AllSections.GetTopSuggestions(limit: 4);
+        public ImmutableArray<SectionSelectorRow> TopSuggestions { get; } = AllSections.GetTopSuggestions();
 
         public IReadOnlyList<TransactionDropItem> GetTransactionsForSection(SectionDropZone sec) =>
             Transactions.Where(x => x.SectionDropZoneId == sec.DropZoneId).ToImmutableList();
