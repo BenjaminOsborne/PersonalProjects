@@ -27,6 +27,8 @@ try {
     # --ff-only: never create a surprise merge commit; fails loudly if local and remote have diverged
     Invoke-Step "Pulling latest for branch '$branch'..." { git pull --ff-only origin $branch }
 
+    Invoke-Step "Latest commit:" { git --no-pager log -1 --format="  %C(yellow)%h%C(reset) %s%n  %an, %ad (%ar)" --date=format:"%Y-%m-%d %H:%M" }
+
     # --build: the compose file builds from the local Dockerfile, so rebuild the image from the pulled code
     Invoke-Step "Rebuilding and starting containers..." { docker compose up -d --build }
 
