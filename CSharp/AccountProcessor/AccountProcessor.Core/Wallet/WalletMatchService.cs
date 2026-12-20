@@ -4,7 +4,8 @@ using AccountProcessor.Core.Services;
 namespace AccountProcessor.Core.Wallet;
 
 /// <summary> A section that can be picked for a Wallet payment. <see cref="Value"/> is a stable key safe to round-trip through Slack. </summary>
-public record WalletSectionOption(string Value, string Label, SectionHeader Section)
+/// <param name="LastUsed"> When a rule for the section was last created (as the app's "recently used" list), null if never </param>
+public record WalletSectionOption(string Value, string Label, SectionHeader Section, DateTime? LastUsed)
 {
     public static string KeyFor(SectionHeader section) =>
         KeyFor(section.Parent.Name, section.Name, section.Month?.ToString("yyyy-MM"));
@@ -78,7 +79,7 @@ public class WalletMatchService(ITransactionCategoriser categoriser) : IWalletMa
     {
         var data = categoriser.GetSelectorData(month.TrimToMonth());
         return (data.Sections ?? [])
-            .Select(s => new WalletSectionOption(WalletSectionOption.KeyFor(s.Header), WalletSectionOption.LabelFor(s.Header), s.Header))
+            .Select(s => new WalletSectionOption(WalletSectionOption.KeyFor(s.Header), WalletSectionOption.LabelFor(s.Header), s.Header, s.LastUsed))
             .Take(MaxOptions)
             .ToImmutableArray();
     }

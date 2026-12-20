@@ -19,6 +19,10 @@ It only runs when `Slack:BotToken` and `Slack:AppToken` are configured. See `Acc
 Repeat webhook pushes of the same payment (same merchant, amount and card within `Slack:DuplicateWindowMinutes`, default 5, of the previous copy;
 `WalletDuplicates`) get a bot 🔁 and a thread reply instead of a `#wallet-match` post, and are left out of month-end pairing.
 
+The form's section picker follows the app: the 4 most recently used sections (`RecentSections`, by newest rule `CreatedAt`) in a
+"Recently used" option group above "All sections". Their copies at the top carry a `recent:`-prefixed value (Slack option values
+should be unique), stripped by `WalletSlackBlocks.ReadForm`; both groups together stay within Slack's 100 options.
+
 What a pick in Slack does:
 - **Permanent rule** (Once only unticked): written to the model straight away, with `"Source": "Slack"` on the match.
   "Change…" in Slack deletes the previous rule first, but only if it is Slack-sourced (rules created in the app are never touched).
