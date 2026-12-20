@@ -336,7 +336,7 @@ public class WalletSlackTests
     public void Form_round_trips_entered_values()
     {
         var section = new SectionHeader(0, "Coffee", CategoryHeader.Restaurants, null);
-        var options = new[] { new WalletSectionOption(WalletSectionOption.KeyFor(section), WalletSectionOption.LabelFor(section), section) }.ToImmutableArray();
+        var options = new[] { new WalletSectionOption(WalletSectionOption.KeyFor(section), WalletSectionOption.LabelFor(section), section, LastUsed: null) }.ToImmutableArray();
         var form = WalletSlackBlocks.Form(new WalletActionContext(Record()), options);
 
         Assert.That(form.PrivateMetadata!.Length, Is.LessThan(3000));
