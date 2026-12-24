@@ -12,13 +12,14 @@ A background service that watches the Google Wallet feed in Slack and lets you c
      with a payment time within 5 minutes of it, gets 🔁 and a thread reply linking to the original - no post in `#wallet-match`, and it's
      left out of month-end pairing. The map link is ignored (location can shift between pushes). Repeats collapse into the first push
      (each compared with the previous copy). Anything that differs, or arrives later, is a new payment.
+     Repeats that already have a `#wallet-match` post are deleted on start-up (below).
 3. In `#wallet-match`:
    - **Categorise…** opens a form: *Section* (`Category: Section`, filtered to the payment's month), *Once only*, *Match on*, *Description*.
    - **✓ &lt;Section&gt;** (shown when a previous one-off match suggests a section) records that section once only, in one tap.
    - **Ignore** is for a payment that doesn't need categorising (e.g. a work expense card): the post shows "⏩ Ignored" and 🔍 becomes ⏩
      on the `#wallet` message. Nothing is written to the model (a permanent rule a previous Slack pick added is removed), and it isn't suggested
      at month end. **Categorise…** on the ignored post undoes it. A picked post also has **Ignore**.
-   - After saving, the post is updated to show the pick (**Change…** re-opens the form) and 🔍 becomes ✅ on the `#wallet` message. Nothing is deleted.
+   - After saving, the post is updated to show the pick (**Change…** re-opens the form) and 🔍 becomes ✅ on the `#wallet` message. The post is kept.
 4. What a pick does:
    - **Once only unticked** → a permanent match rule is added to the model straight away (validated against the Wallet title), with `"Source": "Slack"`.
      **Change…** replaces it: the previous rule is deleted first, but only if it has `"Source": "Slack"` (rules created in the app are never touched).
@@ -49,7 +50,12 @@ On start-up the service reads all visible `#wallet-match` posts, then scans all 
 and processes every message without a bot reaction. Posting happens before reacting, and a post found for an unreacted message just gets its 🔍,
 so a crash between the two never duplicates a post. Messages that can't be parsed are logged and left unreacted (retried on next start-up).
 
-After the catch-up (and after each Slack pick that adds a permanent rule), every `#wallet-match` post still awaiting a pick is re-checked against the current rules. Any that now match
+After the catch-up, repeat posts are cleared up (e.g. from before duplicates were detected): where several `#wallet-match` posts are for the same payment
+(same duplicate rule as above), those still awaiting a pick are deleted and their `#wallet` message gets 🔁 and a thread reply in place of 🔍.
+One is always kept: the one you picked / ignored, else the first. Picked or ignored posts are never deleted.
+The repeated messages in `#wallet` itself stay, as a bot can only delete its own messages.
+
+Then (and after each Slack pick that adds a permanent rule), every `#wallet-match` post still awaiting a pick is re-checked against the current rules. Any that now match
 (e.g. you added a rule in the app since) are updated to "✅ … Matched by existing rule", and 🔍 becomes ✅ on the `#wallet` message.
 
 ## Slack app setup

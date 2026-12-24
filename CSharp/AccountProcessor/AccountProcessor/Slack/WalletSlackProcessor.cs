@@ -41,6 +41,34 @@ public class SlackWalletState
             .OrderBy(r => r.Item1, SlackTsComparer.Instance)
             .ToList();
 
+    /// <summary>
+    /// Pending posts (no pick yet) that repeat another payment (<see cref="WalletDuplicates"/>), e.g. posted before duplicates were detected.
+    /// One copy of each payment is always kept: the earliest one resolved in Slack, else the first push. Resolved posts are never returned.
+    /// </summary>
+    public IReadOnlyList<(string PostTs, WalletMatchRecord Record, string KeptTs)> PendingRepeatPosts(TimeSpan duplicateWindow)
+    {
+        var payments = MatchRecords.Values
+            .Where(r => !FeedPayments.ContainsKey(r.Record.SourceTs)) //Feed message gone (e.g. deleted) but the post remains
+            .Select(r => r.Record.ToNotification())
+            .Concat(FeedPayments.Values);
+        var originals = WalletDuplicates.FindOriginals(payments, duplicateWindow);
+        string OriginalOf(string ts) => originals.GetValueOrDefault(ts, ts);
+
+        var resolvedCopies = MatchRecords.Values
+            .Where(r => r.Record.IsResolved)
+            .GroupBy(r => OriginalOf(r.Record.SourceTs))
+            .ToDictionary(g => g.Key, g => g.Select(r => r.Record.SourceTs).Min(SlackTsComparer.Instance)!);
+
+        return PendingPosts()
+            .Select(p =>
+            {
+                var original = OriginalOf(p.Record.SourceTs);
+                return (p.PostTs, p.Record, KeptTs: resolvedCopies.GetValueOrDefault(original, original));
+            })
+            .Where(p => p.KeptTs != p.Record.SourceTs)
+            .ToList();
+    }
+
     public string? PermalinkFor(string channelId, string? ts) =>
         WorkspaceUrl.IsNullOrEmpty() || channelId.IsNullOrEmpty() || ts.IsNullOrEmpty()
             ? null
@@ -111,6 +139,58 @@ public class WalletSlackProcessor(
             }
         }
         logger.LogInformation("Slack wallet: catch-up scanned {Total} feed messages, processed {Processed}", messages.Count, processed);
+    }
+
+    /// <summary>
+    /// Deletes match-channel posts still awaiting a pick that repeat another payment, and marks their feed message 🔁.
+    /// Live duplicates never get a post, so this only clears up ones posted before duplicates were detected (or missed). Runs after the start-up catch-up.
+    /// </summary>
+    public async Task DeleteRepeatPostsAsync(CancellationToken ct)
+    {
+        var deleted = 0;
+        foreach (var (postTs, record, keptTs) in state.PendingRepeatPosts(options.DuplicateWindow))
+        {
+            if (state.MatchRecords.TryGetValue(record.SourceTs, out var latest) && latest.Record.IsResolved)
+            {
+                continue; //Picked or ignored in Slack while this was running
+            }
+            try
+            {
+                //React first: 🔁 stops the feed message being re-posted. A crash before the delete is caught on the next start-up, as the post is still pending.
+                await _TryReact(record.SourceChannel, record.SourceTs, WalletFeedPlanner.ReactionDuplicate, ct);
+                await _TryUnreact(record.SourceChannel, record.SourceTs, WalletFeedPlanner.ReactionNeedsMatch, ct);
+            }
+            catch (SlackException ex) when (ex.ErrorCode == "message_not_found")
+            {
+                //Feed message deleted: nothing to mark, still delete its post
+            }
+            catch (SlackException ex)
+            {
+                logger.LogError(ex, "Slack wallet: failed to mark {Ts} as a duplicate - keeping its post", record.SourceTs);
+                continue;
+            }
+
+            try
+            {
+                await slack.Chat.Delete(postTs, state.MatchChannelId, ct);
+            }
+            catch (SlackException ex) when (ex.ErrorCode == "message_not_found")
+            {
+                //Already deleted
+            }
+            catch (SlackException ex)
+            {
+                logger.LogError(ex, "Slack wallet: failed to delete repeat post {PostTs}", postTs); //Retried on the next start-up
+                continue;
+            }
+            state.MatchRecords.TryRemove(record.SourceTs, out _);
+            state.PostedSourceTs.TryRemove(record.SourceTs, out _);
+            deleted++;
+            logger.LogInformation("Slack wallet: deleted repeat post for {Merchant} £{Amount} ({Ts}), a duplicate of {KeptTs}", record.Merchant, record.Amount, record.SourceTs, keptTs);
+
+            await _TryThreadRepeatPostLink(record.SourceTs, keptTs, ct);
+        }
+        logger.LogInformation("Slack wallet: deleted {Deleted} repeat posts", deleted);
     }
 
     /// <summary>

@@ -432,6 +432,61 @@ public class SlackWalletPaymentStoreTests
         Assert.That(pending.Select(p => p.PostTs), Is.EqualTo(new[] { "1795960009.000100", "1795960010.000100" }));
     }
 
+    private static SlackWalletState RepeatPostsState(out WalletNotification[] copies)
+    {
+        var state = new SlackWalletState();
+        var first = new WalletNotification("1795960000.000100", "Asda Cafe", 65.17m, "Coop Debit Card", null, new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
+        copies = [first, first with { SourceTs = "1795960010.000100" }, first with { SourceTs = "1795960020.000100" }];
+        var different = first with { SourceTs = "1795960015.000100", Merchant = "Asda Stores Limited", Amount = 1m };
+        var muchLater = first with { SourceTs = "1795963600.000100", PaidAt = first.PaidAt.AddHours(1) };
+        foreach (var n in copies.Append(different).Append(muchLater))
+        {
+            state.FeedPayments[n.SourceTs] = n;
+            state.SetRecord(WalletMatchRecord.For("CFEED", n), postTs: "9" + n.SourceTs);
+        }
+        return state;
+    }
+
+    [Test]
+    public void Repeat_posts_are_all_but_the_first_copy()
+    {
+        var state = RepeatPostsState(out var copies);
+
+        var repeats = state.PendingRepeatPosts(WalletDuplicates.DefaultWindow);
+
+        Assert.That(repeats.Select(r => (r.PostTs, r.KeptTs)), Is.EqualTo(new[]
+        {
+            ("9" + copies[1].SourceTs, copies[0].SourceTs),
+            ("9" + copies[2].SourceTs, copies[0].SourceTs)
+        }));
+    }
+
+    [Test]
+    public void Repeat_posts_keep_the_resolved_copy_instead_of_the_first()
+    {
+        var state = RepeatPostsState(out var copies);
+        state.SetRecord(WalletMatchRecord.For("CFEED", copies[1]).WithIgnore(DateTimeOffset.UnixEpoch), postTs: null);
+
+        var repeats = state.PendingRepeatPosts(WalletDuplicates.DefaultWindow);
+
+        Assert.That(repeats.Select(r => (r.Record.SourceTs, r.KeptTs)), Is.EqualTo(new[]
+        {
+            (copies[0].SourceTs, copies[1].SourceTs),
+            (copies[2].SourceTs, copies[1].SourceTs)
+        }));
+    }
+
+    [Test]
+    public void Repeat_posts_are_found_when_the_feed_messages_are_gone()
+    {
+        var state = RepeatPostsState(out var copies);
+        state.FeedPayments.Clear();
+
+        var repeats = state.PendingRepeatPosts(WalletDuplicates.DefaultWindow);
+
+        Assert.That(repeats.Select(r => r.Record.SourceTs), Is.EqualTo(new[] { copies[1].SourceTs, copies[2].SourceTs }));
+    }
+
     [Test]
     public void Updating_a_record_keeps_its_post_ts()
     {

@@ -18,6 +18,8 @@ reacts ✅ to ones the match rules already categorise, and posts the rest to `#w
 It only runs when `Slack:BotToken` and `Slack:AppToken` are configured. See `AccountProcessor/Slack/README.md`.
 Repeat webhook pushes of the same payment (same merchant, amount and card within `Slack:DuplicateWindowMinutes`, default 5, of the previous copy;
 `WalletDuplicates`) get a bot 🔁 and a thread reply instead of a `#wallet-match` post, and are left out of month-end pairing.
+On start-up, `#wallet-match` posts still awaiting a pick that repeat another payment are deleted (`DeleteRepeatPostsAsync`); one copy is always kept, and
+picked / ignored posts are never deleted.
 
 The form's section picker follows the app: the 4 most recently used sections (`RecentSections`, by newest rule `CreatedAt`) in a
 "Recently used" option group above "All sections". Their copies at the top carry a `recent:`-prefixed value (Slack option values
