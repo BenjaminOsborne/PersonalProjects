@@ -22,6 +22,15 @@ public record WalletNotification(string SourceTs, string Merchant, decimal Amoun
     /// <summary> As the bank would record it: payments are negative </summary>
     public Services.Transaction ToTransaction() =>
         new(PaidOnDate, Merchant, -Amount);
+
+    /// <summary>
+    /// Description to pre-fill, as the app does for a bank transaction: "THE PELICAN" -> "The Pelican".
+    /// Null if too short to be a valid description (e.g. "BP"), so the default can always be saved.
+    /// </summary>
+    public string? DefaultDescription =>
+        Merchant.ToCamelCase() is var description && Services.Match.GetIsValidResult(Merchant, description).IsSuccess
+            ? description
+            : null;
 }
 
 public static class WalletTime

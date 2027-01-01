@@ -156,6 +156,8 @@ public static class WalletSlackBlocks
         var record = context.Record;
         var initialSection = context.SectionValue ?? record.PickedSectionKey;
 
+        var initialDescription = record.IsPicked ? record.Description : record.ToNotification().DefaultDescription; //"Change…" keeps what was saved, even if blank
+
         var select = SectionSelect(options, initialSection);
 
         var onceOption = new Option { Text = Plain("Once only"), Value = OnceOnlyValue, Description = Plain("Don't add a rule; just categorise this payment at month end") };
@@ -192,7 +194,7 @@ public static class WalletSlackBlocks
                     Label = Plain("Description"),
                     Optional = true,
                     Hint = Plain("Overrides the description in the report"),
-                    Element = new PlainTextInput { ActionId = BlockDescription, InitialValue = record.Description }
+                    Element = new PlainTextInput { ActionId = BlockDescription, InitialValue = initialDescription }
                 }
             ]
         };

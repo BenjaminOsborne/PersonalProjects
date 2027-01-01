@@ -49,7 +49,8 @@ public class WalletButtonHandler(
             return;
         }
 
-        var result = await processor.ApplyPickAsync(context, new WalletPick(context.SectionValue, context.MatchOn, Description: null, OnceOnly: true), CancellationToken.None);
+        var suggestedPick = new WalletPick(context.SectionValue, context.MatchOn, context.Record.ToNotification().DefaultDescription, OnceOnly: true);
+        var result = await processor.ApplyPickAsync(context, suggestedPick, CancellationToken.None);
         if (!result.IsSuccess)
         {
             //Suggestion no longer valid (e.g. section removed): fall back to the form
