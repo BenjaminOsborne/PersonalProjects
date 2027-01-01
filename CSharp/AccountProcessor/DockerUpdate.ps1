@@ -16,6 +16,18 @@ function Invoke-Step {
 
 Push-Location $PSScriptRoot
 try {
+    # Check before pulling: AccountProcessor is a Linux image, so the build fails if Docker Desktop is in Windows containers mode
+    $dockerOs = "$(docker version --format '{{.Server.Os}}')".Trim()
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Cannot reach Docker - is Docker Desktop running?" -ForegroundColor Red
+        exit 1
+    }
+    if ($dockerOs -ne 'linux') {
+        Write-Host "Docker is in '$dockerOs' containers mode, but AccountProcessor needs Linux containers." -ForegroundColor Red
+        Write-Host "Right-click the Docker tray icon > 'Switch to Linux containers...', then run this again." -ForegroundColor Yellow
+        exit 1
+    }
+
     $branch = (git rev-parse --abbrev-ref HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $branch -eq 'HEAD') {
         Write-Host "Not on a git branch (detached HEAD?) - aborting." -ForegroundColor Red
