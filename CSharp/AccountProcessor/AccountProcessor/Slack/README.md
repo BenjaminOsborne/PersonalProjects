@@ -14,6 +14,7 @@ A background service that watches the Google Wallet feed in Slack and lets you c
      (each compared with the previous copy). Anything that differs, or arrives later, is a new payment.
 3. In `#wallet-match`:
    - **Categorise…** opens a form: *Section* (`Category: Section`, filtered to the payment's month), *Once only*, *Match on*, *Description*.
+     *Description* defaults to the merchant in title case, as in the app (`THE PELICAN` → `The Pelican`); **✓** uses the same default.
    - **✓ &lt;Section&gt;** (shown when a previous one-off match suggests a section) records that section once only, in one tap.
    - **Ignore** is for a payment that doesn't need categorising (e.g. a work expense card): the post shows "⏩ Ignored" and 🔍 becomes ⏩
      on the `#wallet` message. Nothing is written to the model (a permanent rule a previous Slack pick added is removed), and it isn't suggested

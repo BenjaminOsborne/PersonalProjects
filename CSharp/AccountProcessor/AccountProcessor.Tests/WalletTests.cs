@@ -359,6 +359,33 @@ public class WalletSlackTests
         };
         Assert.That(WalletSlackBlocks.ReadForm(state), Is.EqualTo(new WalletPick(options[0].Value, "CO-OP*", null, OnceOnly: true)));
     }
+
+    private static string? FormDescription(WalletMatchRecord record) =>
+        ((PlainTextInput)WalletSlackBlocks.Form(new WalletActionContext(record), []).Blocks
+            .OfType<InputBlock>()
+            .Single(b => b.BlockId == WalletSlackBlocks.BlockDescription)
+            .Element).InitialValue;
+
+    [TestCase("THE PELICAN", "The Pelican")]
+    [TestCase("*THE  PELICAN*", "The Pelican")]
+    [TestCase("BP", null, Description = "Too short to be a valid description: left blank so the form can still be saved")]
+    public void Form_description_defaults_to_camel_case_merchant(string merchant, string? expected)
+    {
+        var record = Record() with { Merchant = merchant };
+
+        Assert.That(FormDescription(record), Is.EqualTo(expected));
+        Assert.That(FormDescription(record.WithIgnore(DateTimeOffset.UnixEpoch)), Is.EqualTo(expected), "Ignored: no pick, so defaulted");
+    }
+
+    [TestCase("Lunch with Sam")]
+    [TestCase(null)]
+    public void Form_description_keeps_what_was_picked(string? description)
+    {
+        var section = new SectionHeader(1, "Coffee", CategoryHeader.Restaurants, null);
+        var record = Record().WithPick(new WalletPickResult(section, "CO-OP*", description, OnceOnly: false, RuleAdded: true), DateTimeOffset.UnixEpoch);
+
+        Assert.That(FormDescription(record), Is.EqualTo(description));
+    }
 }
 
 public class WalletSlackFormSectionTests
